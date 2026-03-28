@@ -24,6 +24,7 @@ def render(
     fn: int = 64,
     out_dir: Path | None = None,
     show: bool = True,
+    includes: list[Path] | None = None,
 ) -> Path:
     """Render a solid2 geometry object to STL and optionally display it.
 
@@ -39,6 +40,9 @@ def render(
         Directory to write SCAD and STL files. Defaults to <project_root>/build/<name>.
     show:
         If True, open the .scad file in OpenSCAD. Default True.
+    includes:
+        Paths to .scad files to add as include <> lines before the model.
+        Required when using libraries like BOSL2 that need include (not use).
 
     Returns
     -------
@@ -53,7 +57,8 @@ def render(
     scad_path = out_dir / f"{name}.scad"
     stl_path = out_dir / f"{name}.stl"
 
-    scad_render_to_file(model, filename=str(scad_path), file_header=f"$fn = {fn};")
+    include_lines = "".join(f"include <{p}>;\n" for p in (includes or []))
+    scad_render_to_file(model, filename=str(scad_path), file_header=f"{include_lines}$fn = {fn};")
 
     result = subprocess.run(
         ["openscad", "-o", str(stl_path), str(scad_path)],

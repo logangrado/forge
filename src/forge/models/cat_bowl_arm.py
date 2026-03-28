@@ -6,8 +6,12 @@ from solid2 import OpenSCADObjectPlus, cylinder, import_scad
 
 from forge.render import render
 
-# BOSL2 path relative to project root (lib/BOSL2 is a git submodule)
-_bosl2 = import_scad(Path(__file__).parents[3] / "lib/BOSL2/shapes3d.scad")
+# BOSL2 paths relative to project root (lib/BOSL2 is a git submodule)
+_bosl2_root = Path(__file__).parents[3] / "lib/BOSL2"
+_bosl2 = import_scad(_bosl2_root / "shapes3d.scad")
+
+# std.scad must be included (not just used) so BOSL2 constants/functions are in scope
+SCAD_INCLUDES = [_bosl2_root / "std.scad"]
 
 
 class Params(BaseModel):
@@ -73,4 +77,4 @@ def build(params: Params = Params()) -> OpenSCADObjectPlus:
 
 
 if __name__ == "__main__":
-    render(build(), name="cat_bowl_arm")
+    render(build(), name="cat_bowl_arm", includes=SCAD_INCLUDES)

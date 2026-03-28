@@ -29,5 +29,6 @@ def render(model: str, fn: int, no_show: bool) -> None:
     from forge.render import render as render_model
 
     geometry = module.build()
-    stl_path = render_model(geometry, name=model, fn=fn, show=not no_show)
+    includes = getattr(module, "SCAD_INCLUDES", None)
+    stl_path = render_model(geometry, name=model, fn=fn, show=not no_show, includes=includes)
     click.echo(f"STL written to {stl_path}")
