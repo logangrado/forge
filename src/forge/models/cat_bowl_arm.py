@@ -1,4 +1,4 @@
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel
 from solid2 import OpenSCADObjectPlus, cube, cylinder, translate
 
 from forge.render import render
@@ -11,27 +11,21 @@ class Params(BaseModel):
 
     arm_length: float = 40
     arm_width: float = 2
-    arm_height: float | None = None  # defaults to base_height if not set
-
-    @model_validator(mode="after")
-    def _apply_defaults(self) -> "Params":
-        if self.arm_height is None:
-            self.arm_height = self.base_height
-        return self
+    arm_offset: float = 2  # gap between base edge and arm start
 
 
 def build(params: Params = Params()) -> OpenSCADObjectPlus:
     """Cat bowl arm replacement part.
 
     A circular base with a rectangular arm extending outward.
+    Cylinder is centered at XY origin; cube is translated to match.
     """
+    # Circular base — centered at XY origin by default
     base = cylinder(r=params.base_diameter / 2, h=params.base_height)
 
-    # Arm centered on y=0, starting at the edge of the base circle
-    arm_start = params.base_diameter / 2
-    arm = translate([arm_start, -params.arm_width / 2, 0])(
-        cube([params.arm_length, params.arm_width, params.arm_height])
-    )
+    # Arm: centered on Y, sitting on Z=0, starting at the base edge + offset
+    arm_x = params.base_diameter / 2 + params.arm_offset
+    arm = translate([arm_x, -params.arm_width / 2, 0])(cube([params.arm_length, params.arm_width, params.base_height]))
 
     return base + arm
 
