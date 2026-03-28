@@ -1,2 +1,5 @@
 .hatchery/worktrees/
 build/
+__pycache__/
+*.pyc
+.pytest_cache/
