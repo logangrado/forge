@@ -15,6 +15,40 @@ class Params(BaseModel):
     arm_offset: float = 2
     arm_width: float = 2
 
+    arm_nub_r: float = 0.75
+    arm_nub_h: float = 4
+    arm_nub_tip_r: float = 1
+    arm_nub_tip_h: float = 1
+
+
+def _build_arm(params):
+    # Arm body
+    arm_y = -params.arm_width / 2 + params.arm_offset
+    arm = cube([params.arm_length, params.arm_width, params.base_height]).translate(0, arm_y, 0)
+
+    # Rounded tip — cylinder centered on the arm's far end
+    arm += cylinder(r=params.arm_width / 2, h=params.base_height).translate(params.arm_length, params.arm_offset, 0)
+
+    arm += cylinder(r=params.arm_nub_r, h=params.arm_nub_h).translate(params.arm_length, params.arm_offset, 0)
+
+    arm += cylinder(r=params.arm_nub_tip_r, h=params.arm_nub_tip_h).translate(
+        params.arm_length,
+        params.arm_offset,
+        params.arm_nub_h,
+    )
+
+    return arm
+
+
+def _build_base(params):
+    # Circular base
+    model = cylinder(r=params.base_diameter / 2, h=params.base_height)
+
+    # Hole through base center (epsilon on z avoids surface z-fighting in OpenSCAD)
+    eps = 0.1
+    model -= cylinder(r=params.hole_diameter / 2, h=params.base_height + eps).down(eps / 2)
+    return model
+
 
 def build(params: Params = Params()) -> OpenSCADObjectPlus:
     """Cat bowl arm replacement part.
@@ -23,19 +57,9 @@ def build(params: Params = Params()) -> OpenSCADObjectPlus:
     """
     model = solid2.union()
 
-    # Circular base
-    model += cylinder(r=params.base_diameter / 2, h=params.base_height)
+    model += _build_base(params)
 
-    # Arm body
-    arm_y = -params.arm_width / 2 + params.arm_offset
-    model += cube([params.arm_length, params.arm_width, params.base_height]).translate(0, arm_y, 0)
-
-    # Rounded tip — cylinder centered on the arm's far end
-    model += cylinder(r=params.arm_width / 2, h=params.base_height).translate(params.arm_length, params.arm_offset, 0)
-
-    # Hole through base center (epsilon on z avoids surface z-fighting in OpenSCAD)
-    eps = 0.1
-    model -= cylinder(r=params.hole_diameter / 2, h=params.base_height + eps).down(eps / 2)
+    model += _build_arm(params)
 
     return model
 
