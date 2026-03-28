@@ -64,9 +64,9 @@ def render(
         raise RuntimeError(f"OpenSCAD failed:\n{result.stderr}")
 
     if show:
-        # Opening the .scad file in OpenSCAD for preview. An alternative is to use
+        # Opening the .scad file via macOS `open -a`. An alternative is to use
         # trimesh (pip install trimesh networkx) to display the .stl directly in Python:
         #   mesh = trimesh.load(str(stl_path)); mesh.show()
-        subprocess.run(["openscad", str(scad_path)])
+        subprocess.run(["/usr/bin/open", "-a", "/Applications/OpenSCAD-2021.01.app", str(scad_path)], check=True)
 
     return stl_path
