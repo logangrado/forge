@@ -2,7 +2,7 @@ from pathlib import Path
 
 import solid2
 from pydantic import BaseModel
-from solid2 import OpenSCADObjectPlus, cylinder, import_scad
+from solid2 import OpenSCADObjectPlus, cube, cylinder, import_scad
 
 from forge.render import render
 
@@ -28,6 +28,7 @@ class Params(BaseModel):
     arm_nub_h: float = 4
     arm_nub_tip_r: float = 1
     arm_nub_tip_h: float = 1
+    nub_y_offset: float = 2  # how far the nub stub extends in -Y from the arm tip
 
     chamfer: float = 0.3
 
@@ -38,14 +39,23 @@ def _build_arm(params):
         params.arm_length / 2, params.arm_offset, params.base_height / 2
     )
 
-    # Rounded tip — cylinder centered on the arm's far end
+    # Rounded tip — cylinder caps the arm's far end
     arm += cylinder(r=params.arm_width / 2, h=params.base_height).translate(params.arm_length, params.arm_offset, 0)
 
-    arm += cylinder(r=params.arm_nub_r, h=params.arm_nub_h).translate(params.arm_length, params.arm_offset, 0)
+    # Perpendicular stub extending -Y from the tip, nub sits on top of this
+    nub_y = params.arm_offset - params.nub_y_offset
+    arm += cube([params.arm_width, params.nub_y_offset, params.base_height]).translate(
+        params.arm_length - params.arm_width / 2,
+        nub_y,
+        0,
+    )
+
+    # Nub at the end of the stub
+    arm += cylinder(r=params.arm_nub_r, h=params.arm_nub_h).translate(params.arm_length, nub_y, 0)
 
     arm += cylinder(r=params.arm_nub_tip_r, h=params.arm_nub_tip_h).translate(
         params.arm_length,
-        params.arm_offset,
+        nub_y,
         params.arm_nub_h,
     )
 
