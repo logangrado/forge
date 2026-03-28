@@ -1,8 +1,13 @@
+from pathlib import Path
+
 import solid2
 from pydantic import BaseModel
-from solid2 import OpenSCADObjectPlus, cube, cylinder
+from solid2 import OpenSCADObjectPlus, cylinder, import_scad
 
 from forge.render import render
+
+# BOSL2 path relative to project root (lib/BOSL2 is a git submodule)
+_bosl2 = import_scad(Path(__file__).parents[3] / "lib/BOSL2/shapes3d.scad")
 
 
 class Params(BaseModel):
@@ -20,11 +25,14 @@ class Params(BaseModel):
     arm_nub_tip_r: float = 1
     arm_nub_tip_h: float = 1
 
+    chamfer: float = 0.3
+
 
 def _build_arm(params):
-    # Arm body
-    arm_y = -params.arm_width / 2 + params.arm_offset
-    arm = cube([params.arm_length, params.arm_width, params.base_height]).translate(0, arm_y, 0)
+    # Arm body — cuboid is centered, so translate by half-extents to match cube positioning
+    arm = _bosl2.cuboid([params.arm_length, params.arm_width, params.base_height], chamfer=params.chamfer).translate(
+        params.arm_length / 2, params.arm_offset, params.base_height / 2
+    )
 
     # Rounded tip — cylinder centered on the arm's far end
     arm += cylinder(r=params.arm_width / 2, h=params.base_height).translate(params.arm_length, params.arm_offset, 0)
