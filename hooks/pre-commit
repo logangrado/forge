@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -e
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+
+if [ -z "$STAGED" ]; then
+  exit 0
+fi
+
+echo "Running ruff check..."
+uvx ruff check $STAGED
+
+echo "Running ruff format --check..."
+uvx ruff format --check $STAGED
