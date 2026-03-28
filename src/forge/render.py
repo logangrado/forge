@@ -38,7 +38,7 @@ def render(
     out_dir:
         Directory to write SCAD and STL files. Defaults to <project_root>/build/<name>.
     show:
-        If True, load the STL with trimesh and display it. Default True.
+        If True, open the .scad file in OpenSCAD. Default True.
 
     Returns
     -------
@@ -64,9 +64,9 @@ def render(
         raise RuntimeError(f"OpenSCAD failed:\n{result.stderr}")
 
     if show:
-        import trimesh
-
-        mesh = trimesh.load(str(stl_path))
-        mesh.show()
+        # Opening the .scad file in OpenSCAD for preview. An alternative is to use
+        # trimesh (pip install trimesh networkx) to display the .stl directly in Python:
+        #   mesh = trimesh.load(str(stl_path)); mesh.show()
+        subprocess.run(["openscad", str(scad_path)])
 
     return stl_path

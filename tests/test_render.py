@@ -42,19 +42,15 @@ def test_render_raises_on_openscad_failure(tmp_path):
             render(model, name="test_cube", out_dir=tmp_path, show=False)
 
 
-def test_render_calls_trimesh_show_when_show_true(tmp_path):
+def test_render_opens_openscad_when_show_true(tmp_path):
     model = cube([1, 1, 1])
 
-    mock_mesh = MagicMock()
-    with (
-        patch("subprocess.run") as mock_run,
-        patch("trimesh.load", return_value=mock_mesh) as mock_load,
-    ):
+    with patch("subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stderr="")
         render(model, name="test_cube", out_dir=tmp_path, show=True)
 
-    mock_load.assert_called_once()
-    mock_mesh.show.assert_called_once()
+    calls = [call[0][0] for call in mock_run.call_args_list]
+    assert any(args[0] == "openscad" and str(tmp_path / "test_cube.scad") in args for args in calls)
 
 
 def test_render_creates_out_dir(tmp_path):
