@@ -1,0 +1,45 @@
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "forge"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "solidpython2" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "solidpython2", specifier = ">=2.1.3" }]
+
+[[package]]
+name = "ply"
+version = "3.11"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e5/69/882ee5c9d017149285cab114ebeab373308ef0f874fcdac9beb90e0ac4da/ply-3.11.tar.gz", hash = "sha256:00c7c1aaa88358b9c765b6d3000c6eec0ba42abca5351b095321aef446081da3", size = 159130, upload-time = "2018-02-15T19:01:31.097Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a3/58/35da89ee790598a0700ea49b2a66594140f44dec458c07e8e3d4979137fc/ply-3.11-py2.py3-none-any.whl", hash = "sha256:096f9b8350b65ebd2fd1346b12452efe5b9607f7482813ffca50c22722a807ce", size = 49567, upload-time = "2018-02-15T19:01:27.172Z" },
+]
+
+[[package]]
+name = "setuptools"
+version = "82.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/db/cfac1baf10650ab4d1c111714410d2fbb77ac5a616db26775db562c8fab2/setuptools-82.0.1.tar.gz", hash = "sha256:7d872682c5d01cfde07da7bccc7b65469d3dca203318515ada1de5eda35efbf9", size = 1152316, upload-time = "2026-03-09T12:47:17.221Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/76/f789f7a86709c6b087c5a2f52f911838cad707cc613162401badc665acfe/setuptools-82.0.1-py3-none-any.whl", hash = "sha256:a59e362652f08dcd477c78bb6e7bd9d80a7995bc73ce773050228a348ce2e5bb", size = 1006223, upload-time = "2026-03-09T12:47:15.026Z" },
+]
+
+[[package]]
+name = "solidpython2"
+version = "2.1.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ply" },
+    { name = "setuptools" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/95/15/f10e8358b25860606434d2bd9206eb53b257f2578a77efb1bde95ac8c8de/solidpython2-2.1.3.tar.gz", hash = "sha256:c0cfa93a6fddb34fe74f513396ab371e67747e60d2eba7ae9dfdf6084cff22b9", size = 7298456, upload-time = "2025-08-16T15:30:07.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/99/36/a4349c58aca20c61b34e551ce2282546d691657328882b195915ce3a5508/solidpython2-2.1.3-py3-none-any.whl", hash = "sha256:92f09069534f719af1494ab62304a180e42bdb631b28186ee1a329d370adb1ff", size = 7373370, upload-time = "2025-08-16T15:25:45.379Z" },
+]
