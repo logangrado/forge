@@ -1,0 +1,72 @@
+import subprocess
+from pathlib import Path
+
+from solid2 import OpenSCADObjectPlus, scad_render_to_file
+
+
+def _project_root() -> Path:
+    """Walk upward from this file to find the directory containing pyproject.toml."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "pyproject.toml").exists():
+            return parent
+    raise RuntimeError("Could not locate project root (no pyproject.toml found)")
+
+
+def _default_out_dir(name: str) -> Path:
+    return _project_root() / "build" / name
+
+
+def render(
+    model: OpenSCADObjectPlus,
+    name: str,
+    *,
+    fn: int = 64,
+    out_dir: Path | None = None,
+    show: bool = True,
+) -> Path:
+    """Render a solid2 geometry object to STL and optionally display it.
+
+    Parameters
+    ----------
+    model:
+        A solid2 geometry object.
+    name:
+        Base name for output files (e.g. "cat_bowl_arm" → cat_bowl_arm.scad / .stl).
+    fn:
+        OpenSCAD $fn value controlling curve resolution. Default 64.
+    out_dir:
+        Directory to write SCAD and STL files. Defaults to <project_root>/build/<name>.
+    show:
+        If True, load the STL with trimesh and display it. Default True.
+
+    Returns
+    -------
+    Path
+        Absolute path to the generated .stl file.
+    """
+    if out_dir is None:
+        out_dir = _default_out_dir(name)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    scad_path = out_dir / f"{name}.scad"
+    stl_path = out_dir / f"{name}.stl"
+
+    scad_render_to_file(model, filename=str(scad_path), file_header=f"$fn = {fn};")
+
+    result = subprocess.run(
+        ["openscad", "-o", str(stl_path), str(scad_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"OpenSCAD failed:\n{result.stderr}")
+
+    if show:
+        import trimesh
+
+        mesh = trimesh.load(str(stl_path))
+        mesh.show()
+
+    return stl_path
