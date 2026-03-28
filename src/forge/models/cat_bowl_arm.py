@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from solid2 import OpenSCADObjectPlus, cube, cylinder, translate
 
 from forge.render import render
@@ -11,7 +11,13 @@ class Params(BaseModel):
 
     arm_length: float = 40
     arm_width: float = 2
-    arm_height: float = 2
+    arm_height: float | None = None  # defaults to base_height if not set
+
+    @model_validator(mode="after")
+    def _apply_defaults(self) -> "Params":
+        if self.arm_height is None:
+            self.arm_height = self.base_height
+        return self
 
 
 def build(params: Params = Params()) -> OpenSCADObjectPlus:
