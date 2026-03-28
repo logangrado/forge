@@ -45,12 +45,12 @@ def test_render_raises_on_openscad_failure(tmp_path):
 def test_render_opens_openscad_when_show_true(tmp_path):
     model = cube([1, 1, 1])
 
-    with patch("subprocess.run") as mock_run:
+    with patch("subprocess.run") as mock_run, patch("subprocess.Popen") as mock_popen:
         mock_run.return_value = MagicMock(returncode=0, stderr="")
         render(model, name="test_cube", out_dir=tmp_path, show=True)
 
-    calls = [call[0][0] for call in mock_run.call_args_list]
-    assert any(args[0] == "openscad" and str(tmp_path / "test_cube.scad") in args for args in calls)
+    popen_args = mock_popen.call_args[0][0]
+    assert str(tmp_path / "test_cube.scad") in popen_args
 
 
 def test_render_creates_out_dir(tmp_path):

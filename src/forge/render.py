@@ -68,6 +68,9 @@ def render(
         # trimesh (pip install trimesh networkx) to display the .stl directly in Python:
         #   mesh = trimesh.load(str(stl_path)); mesh.show()
         subprocess.run(["pkill", "-x", "OpenSCAD"])  # close existing window if open; no-op if not running
-        subprocess.run(["/usr/bin/open", "-a", "/Applications/OpenSCAD-2021.01.app", str(scad_path)], check=True)
+        # Launch the binary directly so the file is argv[1] — avoids the "untitled" tab
+        # that appears when using `open -a` (which sends the file via Apple Events after launch).
+        # Use Popen so we don't block waiting for OpenSCAD to exit.
+        subprocess.Popen(["/Applications/OpenSCAD-2021.01.app/Contents/MacOS/OpenSCAD", str(scad_path)])
 
     return stl_path
