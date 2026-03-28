@@ -1,26 +1,31 @@
+from pydantic import BaseModel
 from solid2 import OpenSCADObjectPlus, cube, cylinder, translate
 
 from forge.render import render
 
-# All dimensions in mm
-BASE_DIAMETER = 10
-BASE_HEIGHT = 2
 
-ARM_LENGTH = 40
-ARM_WIDTH = 2
-ARM_HEIGHT = 2
-ARM_START = BASE_DIAMETER / 2  # flush with edge of base circle
+class Params(BaseModel):
+    # All dimensions in mm
+    base_diameter: float = 10
+    base_height: float = 2
+
+    arm_length: float = 40
+    arm_width: float = 2
+    arm_height: float = 2
 
 
-def build() -> OpenSCADObjectPlus:
+def build(params: Params = Params()) -> OpenSCADObjectPlus:
     """Cat bowl arm replacement part.
 
-    A circular base (10mm dia, 2mm tall) with a 2x2mm arm extending 40mm outward.
+    A circular base with a rectangular arm extending outward.
     """
-    base = cylinder(r=BASE_DIAMETER / 2, h=BASE_HEIGHT)
+    base = cylinder(r=params.base_diameter / 2, h=params.base_height)
 
     # Arm centered on y=0, starting at the edge of the base circle
-    arm = translate([ARM_START, -ARM_WIDTH / 2, 0])(cube([ARM_LENGTH, ARM_WIDTH, ARM_HEIGHT]))
+    arm_start = params.base_diameter / 2
+    arm = translate([arm_start, -params.arm_width / 2, 0])(
+        cube([params.arm_length, params.arm_width, params.arm_height])
+    )
 
     return base + arm
 
