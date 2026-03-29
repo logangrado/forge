@@ -1,8 +1,18 @@
+import math
 from pathlib import Path
 
 import solid2
 from pydantic import BaseModel
-from solid2 import OpenSCADObjectPlus, cylinder, import_scad
+from solid2 import (
+    OpenSCADObjectPlus,
+    circle,
+    cylinder,
+    hull,
+    import_scad,
+    intersection,
+    linear_extrude,
+    square,
+)
 
 from forge.render import render
 
@@ -15,91 +25,152 @@ SCAD_INCLUDES = [_bosl2_root / "std.scad"]
 
 
 class Params(BaseModel):
-    # All dimensions in mm
-    base_diameter: float = 10
-    base_height: float = 2
-    hole_diameter: float = 1
+    # Base plate
+    base_diameter: float = 30.5
+    base_thickness: float = 4.0
+    flat_edge_dist: float = 8.5  # hinge center to +y flat edge (mm)
+    base_bulge_r: float = 5.0  # radius of hull circle producing retainer-pin-side bulge
 
-    arm_length: float = 40
-    arm_offset: float = 2  # y-position of the arm's top edge relative to base center
-    arm_width: float = 2
+    # Hinge post
+    hinge_post_od: float = 3.7
+    hinge_post_hole_d: float = 2.0
+    hinge_post_h: float = 14.4
 
-    arm_nub_r: float = 0.75
-    arm_nub_h: float = 4
-    arm_nub_tip_r: float = 1
-    arm_nub_tip_h: float = 1
-    nub_y_offset: float = 2  # how far the nub stub extends in -Y from the arm body
+    # Retainer pin — three stacked cylinders: bottom, waist, top
+    retainer_pin_dist: float = 12.95  # center-to-center from hinge post
+    retainer_pin_angle: float = -140.0  # degrees from +x axis; negative = clockwise
+    retainer_bottom_h: float = 5.5
+    retainer_bottom_d: float = 5.6
+    retainer_waist_h: float = 5.8
+    retainer_waist_d: float = 3.0
+    retainer_top_d: float = 6.9
+    # retainer_top_h is derived: hinge_post_h - retainer_bottom_h - retainer_waist_h
 
+    # Bridge (hull of two circles, extruded; sits flush with tops of both posts)
+    bridge_thickness: float = 3.0
+    bridge_retainer_d: float = 6.8  # bridge circle diameter at the retainer pin
+
+    # Arm
+    arm_width: float = 5.5
+    arm_nub_center_x: float = 57.65  # nub center x from hinge center
+
+    # Arm tip nub: narrow stem + wider cap (both vertical cylinders)
+    arm_nub_stem_d: float = 3.0
+    arm_nub_stem_h: float = 5.0
+    arm_nub_cap_d: float = 5.0
+    arm_nub_cap_h: float = 1.75
+
+    # Underside spacing nub (modeled here; print as a separate part)
+    spacing_nub_h: float = 3.0
+
+    # Chamfer applied to arm edges via BOSL2 offset_sweep
     chamfer: float = 0.3
 
+    @property
+    def retainer_top_h(self) -> float:
+        return self.hinge_post_h - self.retainer_bottom_h - self.retainer_waist_h
 
-def _arm_path(params: Params) -> list[list[float]]:
-    """2D footprint of the arm + nub stub in local coords.
+    @property
+    def retainer_pin_xy(self) -> tuple[float, float]:
+        angle_rad = math.radians(self.retainer_pin_angle)
+        return (
+            self.retainer_pin_dist * math.cos(angle_rad),
+            self.retainer_pin_dist * math.sin(angle_rad),
+        )
 
-    Origin at top-left of arm body; +x is along the arm, -y is toward the nub.
 
-         0,0 ──────────────── L,0
-          |                    |
-         0,-w    L-w,-w ────  L,-w
-                  |            |
-                 L-w,-(w+d) ─ L,-(w+d)
-    """
-    w = params.arm_width
-    L = params.arm_length
-    d = params.nub_y_offset
-    return [
-        [0, 0],
-        [L, 0],
-        [L, -(w + d)],
-        [L - w, -(w + d)],
-        [L - w, -w],
-        [0, -w],
-    ]
+def _build_base_plate(params: Params) -> OpenSCADObjectPlus:
+    r = params.base_diameter / 2
+    # Circle clipped at the +y flat edge (where the arm joins)
+    clipped = intersection()(
+        circle(r=r),
+        square([r * 2 + 2, params.flat_edge_dist + r]).translate(-(r + 1), -r, 0),
+    )
+    # Smooth outward bulge on the retainer-pin side via hull with a small circle
+    rx, ry = params.retainer_pin_xy
+    plate_2d = hull()(clipped, circle(r=params.base_bulge_r).translate(rx, ry, 0))
+    return linear_extrude(height=params.base_thickness)(plate_2d)
+
+
+def _build_hinge_post(params: Params) -> OpenSCADObjectPlus:
+    z0 = params.base_thickness
+    post = cylinder(r=params.hinge_post_od / 2, h=params.hinge_post_h).translate(0, 0, z0)
+    # Through-hole runs from below the base plate to the top of the post
+    hole_h = params.base_thickness + params.hinge_post_h + 1
+    hole = cylinder(r=params.hinge_post_hole_d / 2, h=hole_h).translate(0, 0, -0.5)
+    return post - hole
+
+
+def _build_retainer_pin(params: Params) -> OpenSCADObjectPlus:
+    rx, ry = params.retainer_pin_xy
+    z0 = params.base_thickness
+    bottom = cylinder(r=params.retainer_bottom_d / 2, h=params.retainer_bottom_h)
+    waist = cylinder(r=params.retainer_waist_d / 2, h=params.retainer_waist_h).translate(0, 0, params.retainer_bottom_h)
+    top = cylinder(r=params.retainer_top_d / 2, h=params.retainer_top_h).translate(
+        0, 0, params.retainer_bottom_h + params.retainer_waist_h
+    )
+    return (bottom + waist + top).translate(rx, ry, z0)
+
+
+def _build_bridge(params: Params) -> OpenSCADObjectPlus:
+    rx, ry = params.retainer_pin_xy
+    # 2D hull of a circle at the hinge post and one at the retainer pin
+    bridge_2d = hull()(
+        circle(r=params.hinge_post_od / 2),
+        circle(r=params.bridge_retainer_d / 2).translate(rx, ry, 0),
+    )
+    # Underside sits flush with post tops minus bridge thickness
+    bridge_z = params.base_thickness + params.hinge_post_h - params.bridge_thickness
+    return linear_extrude(height=params.bridge_thickness)(bridge_2d).translate(0, 0, bridge_z)
 
 
 def _build_arm(params: Params) -> OpenSCADObjectPlus:
-    path = _arm_path(params)
+    top_y = params.flat_edge_dist
+    bottom_y = params.flat_edge_dist - params.arm_width
+    nub_x = params.arm_nub_center_x
 
-    # offset_sweep extrudes the 2D footprint with chamfered top/bottom edges.
-    # round_corners rounds the XY corners of the polygon before extrusion.
+    # Rectangle path in world XY; overlaps base plate on the left so the union is seamless
+    path = [
+        [0, top_y],
+        [nub_x, top_y],
+        [nub_x, bottom_y],
+        [0, bottom_y],
+    ]
     arm = _bosl2_rounding.offset_sweep(
         path=_bosl2_rounding.round_corners(path, r=params.chamfer),
-        height=params.base_height,
+        height=params.base_thickness,
         top=_bosl2_rounding.os_chamfer(height=params.chamfer),
         bottom=_bosl2_rounding.os_chamfer(height=params.chamfer),
     )
 
-    # Position: x starts at base edge, top edge of arm at y=arm_offset
-    arm = arm.translate(params.base_diameter / 2, params.arm_offset, 0)
-
-    # Nub sits at the center of the stub's outer face
-    nub_x = params.base_diameter / 2 + params.arm_length - params.arm_width / 2
-    nub_y = params.arm_offset - params.arm_width - params.nub_y_offset
-    arm += cylinder(r=params.arm_nub_r, h=params.arm_nub_h).translate(nub_x, nub_y, 0)
-    arm += cylinder(r=params.arm_nub_tip_r, h=params.arm_nub_tip_h).translate(nub_x, nub_y, params.arm_nub_h)
-
-    return arm
+    # Tip nub: narrow stem then wider cap, centered on arm width
+    nub_y = params.flat_edge_dist - params.arm_width / 2
+    stem = cylinder(r=params.arm_nub_stem_d / 2, h=params.arm_nub_stem_h).translate(nub_x, nub_y, 0)
+    cap = cylinder(r=params.arm_nub_cap_d / 2, h=params.arm_nub_cap_h).translate(nub_x, nub_y, params.arm_nub_stem_h)
+    return arm + stem + cap
 
 
-def _build_base(params: Params) -> OpenSCADObjectPlus:
-    base = cylinder(r=params.base_diameter / 2, h=params.base_height)
-
-    # Epsilon on z avoids surface z-fighting in OpenSCAD
-    eps = 0.1
-    base -= cylinder(r=params.hole_diameter / 2, h=params.base_height + eps).down(eps / 2)
-
-    return base
+def _build_spacing_nub(params: Params) -> OpenSCADObjectPlus:
+    # Sits below the base plate on the hinge post axis.
+    # NOTE: print this as a separate part — the overhang makes it unprintable in place.
+    return cylinder(r=params.hinge_post_od / 2, h=params.spacing_nub_h).translate(0, 0, -params.spacing_nub_h)
 
 
 def build(params: Params = Params()) -> OpenSCADObjectPlus:
     """Cat bowl arm replacement part.
 
-    A circular base with an L-shaped arm extruded from a 2D footprint.
-    Top/bottom edges are chamfered; XY corners are rounded via BOSL2.
+    Clipped-circle base plate with smooth retainer-pin-side bulge, hinge post
+    (through-hole for mounting pin), 3-cylinder retainer pin, bridge, and arm
+    with mushroom tip nub.  The underside spacing nub is included in the model
+    but should be printed as a separate part.
     """
     model = solid2.union()
-    model += _build_base(params)
+    model += _build_base_plate(params)
+    model += _build_hinge_post(params)
+    model += _build_retainer_pin(params)
+    model += _build_bridge(params)
     model += _build_arm(params)
+    model += _build_spacing_nub(params)
     return model
 
 
