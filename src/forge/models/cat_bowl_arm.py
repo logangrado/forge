@@ -94,11 +94,15 @@ def _build_base_plate(params: Params) -> OpenSCADObjectPlus:
 
 def _build_hinge_post(params: Params) -> OpenSCADObjectPlus:
     z0 = params.base_thickness
-    post = cylinder(r=params.hinge_post_od / 2, h=params.hinge_post_h).translate(0, 0, z0)
-    # Through-hole runs from below the base plate to the top of the post
-    hole_h = params.base_thickness + params.hinge_post_h + 1
-    hole = cylinder(r=params.hinge_post_hole_d / 2, h=hole_h).translate(0, 0, -0.5)
-    return post - hole
+    return cylinder(r=params.hinge_post_od / 2, h=params.hinge_post_h).translate(0, 0, z0)
+
+
+def _hinge_hole(params: Params) -> OpenSCADObjectPlus:
+    """Through-hole for the hinge pin. Subtracted from the full union in build()
+    so it cuts through both the base plate and the hinge post."""
+    z_start = -(params.spacing_nub_h + 0.5)
+    hole_h = params.spacing_nub_h + params.base_thickness + params.hinge_post_h + 1
+    return cylinder(r=params.hinge_post_hole_d / 2, h=hole_h).translate(0, 0, z_start)
 
 
 def _build_retainer_pin(params: Params) -> OpenSCADObjectPlus:
@@ -171,6 +175,7 @@ def build(params: Params = Params()) -> OpenSCADObjectPlus:
     model += _build_bridge(params)
     model += _build_arm(params)
     model += _build_spacing_nub(params)
+    model -= _hinge_hole(params)
     return model
 
 
