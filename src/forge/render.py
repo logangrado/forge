@@ -1,7 +1,17 @@
+import os
+import platform
 import subprocess
 from pathlib import Path
 
 from solid2 import OpenSCADObjectPlus, scad_render_to_file
+
+# (angle_name, (rx, ry, rz)) — OpenSCAD camera rotation angles
+PREVIEW_ANGLES: list[tuple[str, tuple[int, int, int]]] = [
+    ("perspective", (45, 0, 25)),
+    ("top", (0, 0, 0)),
+    ("front", (90, 0, 0)),
+    ("side", (90, 0, 90)),
+]
 
 
 def _project_root() -> Path:
@@ -15,6 +25,18 @@ def _project_root() -> Path:
 
 def _default_out_dir(name: str) -> Path:
     return _project_root() / "build" / name
+
+
+def _openscad_cmd() -> list[str]:
+    """Return the openscad invocation, wrapped in xvfb-run on headless Linux."""
+    if platform.system() == "Linux" and not os.environ.get("DISPLAY"):
+        return ["xvfb-run", "-a", "openscad"]
+    return ["openscad"]
+
+
+def _write_scad(model: OpenSCADObjectPlus, scad_path: Path, fn: int, includes: list[Path] | None) -> None:
+    include_lines = "".join(f"include <{p}>;\n" for p in (includes or []))
+    scad_render_to_file(model, filename=str(scad_path), file_header=f"{include_lines}$fn = {fn};")
 
 
 def render(
@@ -57,8 +79,7 @@ def render(
     scad_path = out_dir / f"{name}.scad"
     stl_path = out_dir / f"{name}.stl"
 
-    include_lines = "".join(f"include <{p}>;\n" for p in (includes or []))
-    scad_render_to_file(model, filename=str(scad_path), file_header=f"{include_lines}$fn = {fn};")
+    _write_scad(model, scad_path, fn, includes)
 
     result = subprocess.run(
         ["openscad", "-o", str(stl_path), str(scad_path)],
@@ -79,3 +100,63 @@ def render(
         subprocess.Popen(["/Applications/OpenSCAD-2021.01.app/Contents/MacOS/OpenSCAD", str(scad_path)])
 
     return stl_path
+
+
+def preview(
+    model: OpenSCADObjectPlus,
+    name: str,
+    *,
+    fn: int = 32,
+    out_dir: Path | None = None,
+    includes: list[Path] | None = None,
+) -> list[Path]:
+    """Render preview PNGs from multiple angles.
+
+    Parameters
+    ----------
+    model:
+        A solid2 geometry object.
+    name:
+        Base name used for output files and the SCAD source.
+    fn:
+        OpenSCAD $fn resolution. Default 32 (lower than render for speed).
+    out_dir:
+        Directory to write files. Defaults to <project_root>/build/<name>.
+    includes:
+        Paths to .scad files to include before the model (e.g. BOSL2/std.scad).
+
+    Returns
+    -------
+    list[Path]
+        Paths to the generated PNG files, one per angle.
+    """
+    if out_dir is None:
+        out_dir = _default_out_dir(name)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    scad_path = out_dir / f"{name}.scad"
+    _write_scad(model, scad_path, fn, includes)
+
+    png_paths = []
+    for angle_name, (rx, ry, rz) in PREVIEW_ANGLES:
+        png_path = out_dir / f"{name}_{angle_name}.png"
+        result = subprocess.run(
+            [
+                *_openscad_cmd(),
+                "--autocenter",
+                "--viewall",
+                f"--camera=0,0,0,{rx},{ry},{rz},0",
+                "--imgsize=800,600",
+                "-o",
+                str(png_path),
+                str(scad_path),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"OpenSCAD failed for angle '{angle_name}':\n{result.stderr}")
+        png_paths.append(png_path)
+
+    return png_paths
