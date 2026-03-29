@@ -43,8 +43,9 @@ class Params(BaseModel):
     retainer_bottom_d: float = 5.6
     retainer_waist_h: float = 5.8
     retainer_waist_d: float = 3.0
+    retainer_waist_min_h: float = 5.0  # minimum straight waist height (actuator arm needs ≥5 mm)
     retainer_top_d: float = 6.9
-    # retainer_top_h is derived: hinge_post_h - retainer_bottom_h - retainer_waist_h
+    # retainer_top_h is derived; cone starts after retainer_waist_min_h
 
     # Bridge (hull of two circles, extruded; sits flush with tops of both posts)
     bridge_thickness: float = 3.0
@@ -114,27 +115,36 @@ def _build_retainer_pin(params: Params) -> OpenSCADObjectPlus:
     z0 = params.base_thickness
     waist_r = params.retainer_waist_d / 2
     top_r = params.retainer_top_d / 2
-    cone_h = top_r - waist_r  # 45° angle under the top section
-    top_h = params.retainer_top_h - cone_h  # top cylinder height, reduced to fit cone
+    cone_h = top_r - waist_r  # 45° taper: height = radius difference
+
+    # Cone starts after the minimum straight waist, cutting into both waist and top sections
+    cone_z = params.retainer_bottom_h + params.retainer_waist_min_h
+    top_z = cone_z + cone_h
+    top_h = params.hinge_post_h - top_z  # remaining height above the cone
 
     bottom = cylinder(r=params.retainer_bottom_d / 2, h=params.retainer_bottom_h)
-    waist = cylinder(r=waist_r, h=params.retainer_waist_h).translate(0, 0, params.retainer_bottom_h)
-    cone_z = params.retainer_bottom_h + params.retainer_waist_h
+    waist = cylinder(r=waist_r, h=params.retainer_waist_min_h).translate(0, 0, params.retainer_bottom_h)
     cone = cylinder(r1=waist_r, r2=top_r, h=cone_h).translate(0, 0, cone_z)
-    top = cylinder(r=top_r, h=top_h).translate(0, 0, cone_z + cone_h)
+    top = cylinder(r=top_r, h=top_h).translate(0, 0, top_z)
     return (bottom + waist + cone + top).translate(rx, ry, z0)
 
 
 def _build_bridge(params: Params) -> OpenSCADObjectPlus:
     rx, ry = params.retainer_pin_xy
-    # 2D hull of a circle at the hinge post and one at the retainer pin
-    bridge_2d = hull()(
-        circle(r=params.hinge_post_od / 2),
-        circle(r=params.bridge_retainer_d / 2).translate(rx, ry, 0),
+    cone_h = params.retainer_top_d / 2 - params.retainer_waist_d / 2
+    post_top = params.base_thickness + params.hinge_post_h
+
+    # Hinge post side: bridge bottom sits at the cone top (cone fully visible)
+    hinge_z = params.base_thickness + params.retainer_bottom_h + params.retainer_waist_min_h + cone_h
+
+    # Retainer pin side: bridge bottom sits at the cone bottom (sloped underside)
+    retainer_z = params.base_thickness + params.retainer_bottom_h + params.retainer_waist_min_h
+
+    # Hull of two cylinders at different heights → diagonal underside
+    return hull()(
+        cylinder(r=params.hinge_post_od / 2, h=post_top - hinge_z).translate(0, 0, hinge_z),
+        cylinder(r=params.bridge_retainer_d / 2, h=post_top - retainer_z).translate(rx, ry, retainer_z),
     )
-    # Underside sits flush with post tops minus bridge thickness
-    bridge_z = params.base_thickness + params.hinge_post_h - params.bridge_thickness
-    return linear_extrude(height=params.bridge_thickness)(bridge_2d).translate(0, 0, bridge_z)
 
 
 def _build_arm(params: Params) -> OpenSCADObjectPlus:
