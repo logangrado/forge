@@ -32,13 +32,13 @@ class Params(BaseModel):
     base_bulge_r: float = 5.0  # radius of hull circle producing retainer-pin-side bulge
 
     # Hinge post
-    hinge_post_od: float = 3.7
-    hinge_post_hole_d: float = 2.0
+    hinge_post_od: float = 3.8  # hole_d + 2 × 0.8 mm wall (2 printer passes at 0.4 mm)
+    hinge_post_hole_d: float = 2.2  # 2 mm pin + 0.1 mm clearance each side
     hinge_post_h: float = 14.4
 
     # Retainer pin — three stacked cylinders: bottom, waist, top
     retainer_pin_dist: float = 12.95  # center-to-center from hinge post
-    retainer_pin_angle: float = -140.0  # degrees from +x axis; negative = clockwise
+    retainer_pin_angle: float = -145.0  # degrees from +x axis; negative = clockwise
     retainer_bottom_h: float = 5.5
     retainer_bottom_d: float = 5.6
     retainer_waist_h: float = 5.8
@@ -112,12 +112,17 @@ def _hinge_hole(params: Params) -> OpenSCADObjectPlus:
 def _build_retainer_pin(params: Params) -> OpenSCADObjectPlus:
     rx, ry = params.retainer_pin_xy
     z0 = params.base_thickness
+    waist_r = params.retainer_waist_d / 2
+    top_r = params.retainer_top_d / 2
+    cone_h = top_r - waist_r  # 45° angle under the top section
+    top_h = params.retainer_top_h - cone_h  # top cylinder height, reduced to fit cone
+
     bottom = cylinder(r=params.retainer_bottom_d / 2, h=params.retainer_bottom_h)
-    waist = cylinder(r=params.retainer_waist_d / 2, h=params.retainer_waist_h).translate(0, 0, params.retainer_bottom_h)
-    top = cylinder(r=params.retainer_top_d / 2, h=params.retainer_top_h).translate(
-        0, 0, params.retainer_bottom_h + params.retainer_waist_h
-    )
-    return (bottom + waist + top).translate(rx, ry, z0)
+    waist = cylinder(r=waist_r, h=params.retainer_waist_h).translate(0, 0, params.retainer_bottom_h)
+    cone_z = params.retainer_bottom_h + params.retainer_waist_h
+    cone = cylinder(r1=waist_r, r2=top_r, h=cone_h).translate(0, 0, cone_z)
+    top = cylinder(r=top_r, h=top_h).translate(0, 0, cone_z + cone_h)
+    return (bottom + waist + cone + top).translate(rx, ry, z0)
 
 
 def _build_bridge(params: Params) -> OpenSCADObjectPlus:
@@ -160,14 +165,16 @@ def _build_arm(params: Params) -> OpenSCADObjectPlus:
         bottom=_bosl2_rounding.os_chamfer(height=params.chamfer),
     )
 
-    # Nub: vertical stem + cap sitting on top of the arm surface (z=base_thickness)
+    # Nub: stem → 45° cone → cap, sitting on top of the arm surface (z=base_thickness)
     nub_y = params.flat_edge_dist - params.arm_nub_dist_from_top
     nub_z = params.base_thickness
-    stem = cylinder(r=params.arm_nub_stem_d / 2, h=params.arm_nub_stem_h).translate(nub_x, nub_y, nub_z)
-    cap = cylinder(r=params.arm_nub_cap_d / 2, h=params.arm_nub_cap_h).translate(
-        nub_x, nub_y, nub_z + params.arm_nub_stem_h
-    )
-    return arm + stem + cap
+    stem_r = params.arm_nub_stem_d / 2
+    cap_r = params.arm_nub_cap_d / 2
+    cone_h = cap_r - stem_r  # 45° angle: height equals radius difference
+    stem = cylinder(r=stem_r, h=params.arm_nub_stem_h).translate(nub_x, nub_y, nub_z)
+    cone = cylinder(r1=stem_r, r2=cap_r, h=cone_h).translate(nub_x, nub_y, nub_z + params.arm_nub_stem_h)
+    cap = cylinder(r=cap_r, h=params.arm_nub_cap_h).translate(nub_x, nub_y, nub_z + params.arm_nub_stem_h + cone_h)
+    return arm + stem + cone + cap
 
 
 def _build_spacing_nub(params: Params) -> OpenSCADObjectPlus:
