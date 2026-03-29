@@ -53,12 +53,16 @@ class Params(BaseModel):
     # Arm
     arm_width: float = 5.5
     arm_nub_center_x: float = 57.65  # nub center x from hinge center
+    arm_l_total_h: float = 9.0  # arm top edge to bottom of L-bend
+    arm_nub_dist_from_top: float = 7.0  # nub center y-distance from arm top edge
+    arm_corner_r: float = 1.5  # XY corner rounding radius for inner L corners
+    arm_l_outer_r: float = 2.0  # XY rounding radius for the outer L bend corner
 
     # Arm tip nub: narrow stem + wider cap (both vertical cylinders)
     arm_nub_stem_d: float = 3.0
     arm_nub_stem_h: float = 5.0
     arm_nub_cap_d: float = 5.0
-    arm_nub_cap_h: float = 1.75
+    arm_nub_cap_h: float = 1.5
 
     # Underside spacing nub (modeled here; print as a separate part)
     spacing_nub_h: float = 3.0
@@ -131,26 +135,38 @@ def _build_bridge(params: Params) -> OpenSCADObjectPlus:
 def _build_arm(params: Params) -> OpenSCADObjectPlus:
     top_y = params.flat_edge_dist
     bottom_y = params.flat_edge_dist - params.arm_width
+    l_bottom_y = params.flat_edge_dist - params.arm_l_total_h
     nub_x = params.arm_nub_center_x
+    half_w = params.arm_width / 2
 
-    # Rectangle path in world XY; overlaps base plate on the left so the union is seamless
+    # L-shaped 6-point path: arm body + perpendicular tip extending in -y
     path = [
         [0, top_y],
-        [nub_x, top_y],
-        [nub_x, bottom_y],
+        [nub_x + half_w, top_y],
+        [nub_x + half_w, l_bottom_y],
+        [nub_x - half_w, l_bottom_y],
+        [nub_x - half_w, bottom_y],
         [0, bottom_y],
     ]
+    # Per-corner radii: corners 1 and 2 form the outer arc of the L bend
+    corner_radii = [params.arm_corner_r] * len(path)
+    corner_radii[1] = params.arm_l_outer_r
+    corner_radii[2] = params.arm_l_outer_r
+
     arm = _bosl2_rounding.offset_sweep(
-        path=_bosl2_rounding.round_corners(path, r=params.chamfer),
+        path=_bosl2_rounding.round_corners(path, r=corner_radii),
         height=params.base_thickness,
         top=_bosl2_rounding.os_chamfer(height=params.chamfer),
         bottom=_bosl2_rounding.os_chamfer(height=params.chamfer),
     )
 
-    # Tip nub: narrow stem then wider cap, centered on arm width
-    nub_y = params.flat_edge_dist - params.arm_width / 2
-    stem = cylinder(r=params.arm_nub_stem_d / 2, h=params.arm_nub_stem_h).translate(nub_x, nub_y, 0)
-    cap = cylinder(r=params.arm_nub_cap_d / 2, h=params.arm_nub_cap_h).translate(nub_x, nub_y, params.arm_nub_stem_h)
+    # Nub: vertical stem + cap sitting on top of the arm surface (z=base_thickness)
+    nub_y = params.flat_edge_dist - params.arm_nub_dist_from_top
+    nub_z = params.base_thickness
+    stem = cylinder(r=params.arm_nub_stem_d / 2, h=params.arm_nub_stem_h).translate(nub_x, nub_y, nub_z)
+    cap = cylinder(r=params.arm_nub_cap_d / 2, h=params.arm_nub_cap_h).translate(
+        nub_x, nub_y, nub_z + params.arm_nub_stem_h
+    )
     return arm + stem + cap
 
 
