@@ -190,7 +190,7 @@ class TestComponents:
         with pytest.raises(ValidationError):
             part(cfg)
 
-    def test_example_mount_positions_are_unchanged(self):
+    def test_example_mount_hole_positions_and_pattern(self):
         cfg = load_config("config/air_exchanger.yaml")
         assert [
             (c.x + m.x, c.y + m.y, m.screw_diameter, m.height, m.wall_thickness, m.pilot_allowance, m.pilot_depth)
@@ -202,11 +202,33 @@ class TestComponents:
             (50.5, 15, 2, 5, 1.5, 0.3, 4),
             (15, 94, 2, 5, 1.5, 0.3, 4),
             (50.5, 94, 2, 5, 1.5, 0.3, 4),
-            (70, 30, 3, 5, 1.5, 0.5, 4),
-            (103, 30, 3, 5, 1.5, 0.5, 4),
-            (70, 75, 3, 5, 1.5, 0.5, 4),
-            (103, 75, 3, 5, 1.5, 0.5, 4),
+            (62, 38, 3, 5, 1.5, 0.5, 4),
+            (107, 38, 3, 5, 1.5, 0.5, 4),
+            (62, 71, 3, 5, 1.5, 0.5, 4),
+            (107, 71, 3, 5, 1.5, 0.5, 4),
         ]
+
+    def test_example_mount_hole_patterns(self):
+        cfg = load_config("config/air_exchanger.yaml")
+        m2, m3 = cfg.components
+        assert (m2.width, m2.depth) == (39.5, 83)
+        assert (
+            max(m.x for m in m2.mounts) - min(m.x for m in m2.mounts),
+            max(m.y for m in m2.mounts) - min(m.y for m in m2.mounts),
+        ) == (35.5, 79)
+        assert (m3.width, m3.depth) == (49, 37)
+        assert (
+            max(m.x for m in m3.mounts) - min(m.x for m in m3.mounts),
+            max(m.y for m in m3.mounts) - min(m.y for m in m3.mounts),
+        ) == (45, 33)
+        assert (cfg.width, cfg.depth, cfg.height, m2.y + m2.depth / 2, m3.y + m3.depth / 2) == (
+            122,
+            109,
+            30,
+            54.5,
+            54.5,
+        )
+        assert m3.x > m2.x + m2.width
 
 
 class TestNestedConfiguration:
