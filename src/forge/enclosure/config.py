@@ -103,6 +103,8 @@ class EnclosureConfig(BaseModel):
     lid_boss_diameter: Positive
     lid_pilot_depth: Positive
     min_floor_thickness: Positive
+    edge_style: Literal["ROUNDED", "CHAMFERED"] = "ROUNDED"
+    edge_size: NonNegative = 0
     components: list[ComponentConfig] = Field(default_factory=list)
     cutouts: list[CutoutConfig] = Field(default_factory=list)
 
@@ -111,6 +113,10 @@ class EnclosureConfig(BaseModel):
         w, d, h, wall, floor = self.width, self.depth, self.height, self.wall_thickness, self.floor_thickness
         if 2 * wall >= min(w, d) or floor >= h or self.min_floor_thickness > floor:
             raise ValueError("walls and floor must leave interior space and minimum floor material")
+        if self.edge_size > min(wall, floor, self.lid_thickness / 2):
+            raise ValueError("edge_size must not exceed wall or floor thickness or half lid thickness")
+        if self.edge_size and 2 * self.edge_size >= min(w - 2 * wall, d - 2 * wall):
+            raise ValueError("edge_size must be less than half the interior width and depth")
         pilot = self.lid_screw_diameter - self.lid_pilot_allowance
         if (
             pilot <= 0
@@ -127,6 +133,11 @@ class EnclosureConfig(BaseModel):
             or positions[0][1] - self.lid_screw_diameter / 2 <= wall
         ):
             raise ValueError("lid boss pilot needs interior material")
+        if (
+            self.edge_size
+            and self.edge_size >= positions[0][0] - (self.lid_screw_diameter + self.lid_clearance_allowance) / 2
+        ):
+            raise ValueError("edge_size must leave lid clearance holes on the flat mating face")
         features = []
         for x, y in positions:
             if x - r < 0 or y - r < 0 or x + r > w or y + r > d:
@@ -135,10 +146,10 @@ class EnclosureConfig(BaseModel):
         for x, y, m in resolved_mounts(self.components):
             radius = m.screw_diameter / 2 + m.wall_thickness
             if (
-                x - radius < wall + CLEARANCE
-                or x + radius > w - wall - CLEARANCE
-                or y - radius < wall + CLEARANCE
-                or y + radius > d - wall - CLEARANCE
+                x - radius < wall + self.edge_size + CLEARANCE
+                or x + radius > w - wall - self.edge_size - CLEARANCE
+                or y - radius < wall + self.edge_size + CLEARANCE
+                or y + radius > d - wall - self.edge_size - CLEARANCE
             ):
                 raise ValueError("mount outside interior or too close to wall")
             if floor + m.height > h or m.pilot_depth > floor + m.height - self.min_floor_thickness:
@@ -148,6 +159,15 @@ class EnclosureConfig(BaseModel):
             for x2, y2, r2, _ in features[:i]:
                 if hypot(x - x2, y - y2) < radius + r2 + CLEARANCE:
                     raise ValueError("mounts and lid bosses must not overlap")
+        for x, y, m in resolved_mounts(self.components):
+            radius = m.screw_diameter / 2 + m.wall_thickness + CLEARANCE
+            for bx, by in positions:
+                left, right = (wall, bx) if bx < w / 2 else (bx, w - wall)
+                bottom, top = (wall, by) if by < d / 2 else (by, d - wall)
+                rectangles = ((left, bottom, right, top), (left, by - r, right, by + r), (bx - r, bottom, bx + r, top))
+                for x1, y1, x2, y2 in rectangles:
+                    if hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2)) < radius:
+                        raise ValueError("mounts and lid bosses must not overlap")
         self._validate_cutouts(features)
         return self
 
@@ -159,6 +179,18 @@ class EnclosureConfig(BaseModel):
             length = w if c.wall in ("FRONT", "BACK") else d
             if a < wall + CLEARANCE or b > length - wall - CLEARANCE or z < floor + CLEARANCE or top > h - CLEARANCE:
                 raise ValueError("cutout intersects floor, rim, or wall edge")
+            if self.edge_size and (
+                a < wall + self.edge_size + CLEARANCE
+                or b > length - wall - self.edge_size - CLEARANCE
+                or z < floor + self.edge_size + CLEARANCE
+            ):
+                raise ValueError("cutout intersects edge treatment")
+            offset = fastener_positions(w, d, wall, self.lid_boss_diameter)[0][0]
+            if (
+                a < offset + self.lid_boss_diameter / 2 + CLEARANCE
+                or b > length - offset - self.lid_boss_diameter / 2 - CLEARANCE
+            ):
+                raise ValueError("cutout intersects lid boss")
             for x, y, radius, feature_top in features:
                 horizontal = x if c.wall == "FRONT" else w - x if c.wall == "BACK" else d - y if c.wall == "LEFT" else y
                 distance = y if c.wall == "FRONT" else d - y if c.wall == "BACK" else x if c.wall == "LEFT" else w - x

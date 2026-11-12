@@ -7,6 +7,18 @@ from .conftest import config
 
 
 class TestConfiguration:
+    def test_edge_style_defaults_to_rounded(self):
+        assert config().edge_style == "ROUNDED"
+
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    def test_zero_edge_size_is_valid(self, style):
+        assert config(edge_style=style, edge_size=0).edge_size == 0
+
+    @pytest.mark.parametrize("changes", [{"edge_style": "SQUARE"}, {"edge_size": -1}, {"edge_size": float("nan")}])
+    def test_rejects_invalid_edge_parameters(self, changes):
+        with pytest.raises(ValidationError):
+            config(**changes)
+
     @pytest.mark.parametrize(
         "changes",
         [
@@ -32,6 +44,57 @@ class TestConfiguration:
     def test_rejects_invalid_configuration(self, changes):
         with pytest.raises(ValidationError):
             config(**changes)
+
+    @pytest.mark.parametrize("size", [2.001, float("inf")])
+    def test_rejects_edge_size_exceeding_material(self, size):
+        with pytest.raises(ValidationError):
+            config(edge_size=size)
+
+    def test_accepts_edge_size_equal_to_half_lid_thickness(self):
+        assert config(edge_size=1).edge_size == 1
+
+    def test_rejects_edge_size_above_half_lid_thickness(self):
+        with pytest.raises(ValidationError, match="edge_size"):
+            config(edge_size=1.001)
+
+    @pytest.mark.parametrize("dimension", ["width", "depth"])
+    def test_interior_cavity_requires_positive_offset_core(self, dimension):
+        options = dict(
+            edge_size=2,
+            lid_thickness=4,
+            lid_boss_diameter=2.1,
+            lid_screw_diameter=0.1,
+            lid_pilot_allowance=0.05,
+            lid_clearance_allowance=0,
+        )
+        config(**{dimension: 8.002}, **options)
+        with pytest.raises(ValidationError, match="interior"):
+            config(**{dimension: 8}, **options)
+
+    def test_rejects_lid_hole_intruding_into_edge_treatment(self):
+        with pytest.raises(ValidationError, match="clearance holes"):
+            config(
+                wall_thickness=0.5,
+                lid_boss_diameter=2.1,
+                lid_screw_diameter=0.1,
+                lid_pilot_allowance=0.05,
+                lid_clearance_allowance=1.9,
+                edge_size=0.1,
+            )
+
+    def test_mount_clear_of_boss_extension_corner_is_accepted(self):
+        mount = dict(x=10.2, y=10.2, screw_diameter=1, height=5, wall_thickness=0.5, pilot_allowance=0.2, pilot_depth=2)
+        config(mounts=[mount])
+
+    def test_rejects_mount_in_added_boss_extension(self):
+        mount = dict(x=3.5, y=10.5, screw_diameter=1, height=5, wall_thickness=0.5, pilot_allowance=0.2, pilot_depth=2)
+        with pytest.raises(ValidationError):
+            config(mounts=[mount])
+
+    def test_rejects_cutout_in_floor_edge(self):
+        cutout = dict(wall="FRONT", x=40, y=2.5, width=5, height=4, alignment="LOWER_LEFT")
+        with pytest.raises(ValidationError, match="edge treatment"):
+            config(edge_size=1, cutouts=[cutout])
 
     def test_loads_example(self):
         cfg = load_config("config/air_exchanger.yaml")

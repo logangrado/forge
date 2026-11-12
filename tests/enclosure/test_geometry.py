@@ -38,6 +38,105 @@ def mesh_volume(vertices):
 
 
 class TestRenderedGeometry:
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    @pytest.mark.parametrize("part", [build_box, build_lid])
+    def test_edge_treatment_preserves_bounds_and_removes_exterior_corner(self, tmp_path, style, part):
+        geometry = part(config(edge_style=style, edge_size=1))
+        result, output = render_stl(tmp_path, geometry, fn=32)
+        assert result.returncode == 0, result.stderr
+        vertices = stl_vertices(output)
+        height = 30 if part == build_box else 2
+        assert [(min(axis), max(axis)) for axis in zip(*vertices, strict=True)] == [(0, 100), (0, 80), (0, height)]
+        probe = intersection()(geometry, translate([0.05, 0.05, 1.5])(cube([0.1, 0.1, 0.1])))
+        result, output = render_stl(tmp_path, probe, fn=32)
+        assert result.returncode != 0 and "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize("style,rounded", [("ROUNDED", True), ("CHAMFERED", False)])
+    @pytest.mark.parametrize(
+        "part,point,invert",
+        [
+            (build_box, (50, 0.35, 0.35), False),
+            (build_box, (50, 2.35, 2.35), True),
+            (build_lid, (50, 0.35, 0.35), False),
+            (build_lid, (50, 0.35, 1.60), False),
+        ],
+    )
+    def test_rendered_edge_profiles_differ(self, tmp_path, style, rounded, part, point, invert):
+        probe = intersection()(part(config(edge_style=style, edge_size=1)), translate(point)(cube([0.03] * 3)))
+        result, output = render_stl(tmp_path, probe)
+        occupied = not rounded if invert else rounded
+        assert (result.returncode == 0 and output.exists()) == occupied
+        if not occupied:
+            assert "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    def test_edged_fasteners_align_and_mate_when_assembled(self, tmp_path, style):
+        c = config(edge_style=style, edge_size=1)
+        box, lid = build_box(c), build_lid(c)
+        assembled = box + translate([0, 0, c.height])(lid)
+        for x, y in [(5.5, 5.5), (94.5, 5.5), (5.5, 74.5), (94.5, 74.5)]:
+            direction = 1 if x < 50 else -1
+            for geometry, offset, z, height, occupied in [
+                (box, 0, 29, 0.1, False),
+                (lid, 0, 1, 0.1, False),
+                (box, 1.4, 29, 0.1, True),
+                (lid, 1.4, 1, 0.1, False),
+                (box, 1.9, 29, 0.1, True),
+                (lid, 1.9, 1, 0.1, True),
+                (assembled, 0, 29.95, 0.1, False),
+                (assembled, 1.9, 29.95, 0.1, True),
+            ]:
+                probe = intersection()(
+                    geometry, translate([x + direction * offset - 0.025, y - 0.025, z])(cube([0.05, 0.05, height]))
+                )
+                result, output = render_stl(tmp_path, probe, fn=32)
+                assert (result.returncode == 0 and output.exists()) == occupied, result.stderr
+                if occupied:
+                    assert mesh_volume(stl_vertices(output)) == pytest.approx(0.05 * 0.05 * height, abs=0.00001)
+                else:
+                    assert "empty" in result.stderr.lower()
+
+    def test_narrow_rounded_cavity_remains_open(self, tmp_path):
+        c = config(
+            width=8.002,
+            edge_size=2,
+            lid_thickness=4,
+            lid_boss_diameter=2.1,
+            lid_screw_diameter=0.1,
+            lid_pilot_allowance=0.05,
+            lid_clearance_allowance=0,
+        )
+        probe = intersection()(build_box(c), translate([4, 40, 10])(cube([0.001, 0.1, 0.1])))
+        result, _ = render_stl(tmp_path, probe)
+        assert result.returncode != 0 and "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize("point", [(2.2, 8.5, 15), (8.5, 2.2, 15), (2.2, 2.2, 15)])
+    def test_boss_extends_to_both_walls_and_fills_corner_at_zero_edge_size(self, tmp_path, point):
+        geometry = build_box(config(edge_size=0))
+        probe = intersection()(geometry, translate(point)(cube([0.1, 0.1, 0.1])))
+        result, output = render_stl(tmp_path, probe)
+        assert result.returncode == 0, result.stderr
+        assert mesh_volume(stl_vertices(output)) == pytest.approx(0.001, abs=0.00001)
+
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    @pytest.mark.parametrize(
+        "size,point,occupied",
+        [
+            (0, (50, 2.1, 2.1), False),
+            (1, (50, 2.1, 2.1), True),
+            (1, (50, 0.05, 0.05), False),
+            (1, (50, 1, 29.8), True),
+            (1, (50, 40, 1.8), True),
+        ],
+    )
+    def test_bottom_edges_and_flat_mating_rim(self, tmp_path, style, size, point, occupied):
+        part = build_lid if point == (50, 40, 1.8) else build_box
+        probe = intersection()(part(config(edge_style=style, edge_size=size)), translate(point)(cube([0.05] * 3)))
+        result, output = render_stl(tmp_path, probe, fn=32)
+        assert (result.returncode == 0 and output.exists()) == occupied
+        if not occupied:
+            assert "empty" in result.stderr.lower()
+
     def test_moving_component_moves_rendered_standoff(self, tmp_path):
         mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
         component = dict(x=40, y=40, width=20, depth=10, alignment="CENTER", mounts=[mount])
@@ -180,12 +279,12 @@ class TestPhysicalGeometryReferences:
             (0, 80),
             (0, 30),
         ]
-        # Each boss loses two circular segments to the existing walls.
+        # The extended footprint adds two strips and the filled corner.
         segment = 4**2 * math.acos(3.5 / 4) - 3.5 * math.sqrt(4**2 - 3.5**2)
         expected_volume = (
             100 * 80 * 30
             - 96 * 76 * 28  # shell
-            + 4 * (math.pi * 4**2 - 2 * segment) * 28  # bosses
+            + 4 * (math.pi * 4**2 - 2 * segment + 5.14) * 28  # bosses
             - 4 * math.pi * 1.25**2 * 8  # boss pilots
             + math.pi * 2**2 * 5
             - math.pi * 0.8**2 * 5.5  # mount and pilot

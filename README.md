@@ -37,7 +37,14 @@ supported. Each
 mount has its own screw diameter, radial wall thickness, pilot allowance (screw
 minus pilot diameter), and pilot depth. The four lid bosses have shared settings;
 lid clearance allowance is added to screw diameter. The lid is printed flat at
-Z=0 with matching XY holes.
+Z=0 with matching XY holes. `edge_style` is `ROUNDED` (default) or
+`CHAMFERED`; `edge_size` defaults to 0 (square) and may not exceed wall,
+floor thickness or half the lid thickness, and must be strictly less than half
+the interior width and depth. Lid clearance holes must remain on the flat face.
+Both parts share the same maximum exterior footprint; box bottom and interior
+edges and both lid perimeter edges are treated, with central mating surfaces flat.
+Bosses extend to both walls even at size zero. Placement validation conservatively
+reserves space for the added corner and floor-edge material.
 
 Cutout walls are `FRONT` (Y=0), `BACK` (Y=depth), `LEFT` (X=0), `RIGHT`
 (X=width). X is measured from the wall's left as viewed from outside; Y is

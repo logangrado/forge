@@ -5,6 +5,8 @@ height: 30
 wall_thickness: 2
 floor_thickness: 2
 lid_thickness: 2
+edge_style: ROUNDED
+edge_size: 1
 lid_screw_diameter: 3
 lid_pilot_allowance: 0.5
 lid_clearance_allowance: 0.3
