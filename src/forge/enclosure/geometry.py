@@ -1,6 +1,6 @@
 from solid2 import cube, cylinder, rotate, translate
 
-from .config import EnclosureConfig, cutout_bounds, fastener_positions
+from .config import EnclosureConfig, cutout_bounds, fastener_positions, resolved_mounts
 
 # Extend cutters by 0.01 mm to avoid coincident Boolean faces.
 EPSILON = 0.01
@@ -55,10 +55,10 @@ def build_box(config: EnclosureConfig):
                 cylinder(d=c.lid_screw_diameter - c.lid_pilot_allowance, h=c.lid_pilot_depth + EPSILON)
             )
         )
-    for m in c.mounts:
-        solid += translate([m.x, m.y, c.floor_thickness])(_build_standoff(m))
+    for x, y, m in resolved_mounts(c.components):
+        solid += translate([x, y, c.floor_thickness])(_build_standoff(m))
         holes.append(
-            translate([m.x, m.y, c.floor_thickness + m.height - m.pilot_depth])(
+            translate([x, y, c.floor_thickness + m.height - m.pilot_depth])(
                 cylinder(d=m.screw_diameter - m.pilot_allowance, h=m.pilot_depth + EPSILON)
             )
         )

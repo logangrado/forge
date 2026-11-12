@@ -29,6 +29,21 @@ class MountConfig(BaseModel):
         return self
 
 
+Alignment = Literal[
+    "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT", "UPPER_LEFT", "UPPER_RIGHT", "LOWER_LEFT", "LOWER_RIGHT"
+]
+
+
+class ComponentConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: NonNegative
+    y: NonNegative
+    width: Positive
+    depth: Positive
+    alignment: Alignment
+    mounts: list[MountConfig] = Field(default_factory=list)
+
+
 class CutoutConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     wall: Literal["FRONT", "BACK", "LEFT", "RIGHT"]
@@ -36,9 +51,7 @@ class CutoutConfig(BaseModel):
     y: NonNegative
     width: Positive
     height: Positive
-    alignment: Literal[
-        "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT", "UPPER_LEFT", "UPPER_RIGHT", "LOWER_LEFT", "LOWER_RIGHT"
-    ]
+    alignment: Alignment
 
 
 def fastener_positions(width, depth, wall, diameter):
@@ -46,7 +59,7 @@ def fastener_positions(width, depth, wall, diameter):
     return ((offset, offset), (width - offset, offset), (offset, depth - offset), (width - offset, depth - offset))
 
 
-def cutout_bounds(c):
+def aligned_bounds(c, height):
     horizontal = (
         0
         if c.alignment in ("LEFT", "UPPER_LEFT", "LOWER_LEFT")
@@ -59,10 +72,21 @@ def cutout_bounds(c):
     )
     return (
         c.x - c.width * horizontal,
-        c.y - c.height * vertical,
+        c.y - height * vertical,
         c.x + c.width * (1 - horizontal),
-        c.y + c.height * (1 - vertical),
+        c.y + height * (1 - vertical),
     )
+
+
+def cutout_bounds(c):
+    return aligned_bounds(c, c.height)
+
+
+def resolved_mounts(components):
+    for component in components:
+        x, y, _, _ = aligned_bounds(component, component.depth)
+        for mount in component.mounts:
+            yield x + mount.x, y + mount.y, mount
 
 
 class EnclosureConfig(BaseModel):
@@ -79,7 +103,7 @@ class EnclosureConfig(BaseModel):
     lid_boss_diameter: Positive
     lid_pilot_depth: Positive
     min_floor_thickness: Positive
-    mounts: list[MountConfig] = Field(default_factory=list)
+    components: list[ComponentConfig] = Field(default_factory=list)
     cutouts: list[CutoutConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -108,18 +132,18 @@ class EnclosureConfig(BaseModel):
             if x - r < 0 or y - r < 0 or x + r > w or y + r > d:
                 raise ValueError("lid boss outside box")
             features.append((x, y, r, h))
-        for m in self.mounts:
+        for x, y, m in resolved_mounts(self.components):
             radius = m.screw_diameter / 2 + m.wall_thickness
             if (
-                m.x - radius < wall + CLEARANCE
-                or m.x + radius > w - wall - CLEARANCE
-                or m.y - radius < wall + CLEARANCE
-                or m.y + radius > d - wall - CLEARANCE
+                x - radius < wall + CLEARANCE
+                or x + radius > w - wall - CLEARANCE
+                or y - radius < wall + CLEARANCE
+                or y + radius > d - wall - CLEARANCE
             ):
                 raise ValueError("mount outside interior or too close to wall")
             if floor + m.height > h or m.pilot_depth > floor + m.height - self.min_floor_thickness:
                 raise ValueError("mount height or pilot depth exceeds available material")
-            features.append((m.x, m.y, radius, floor + m.height))
+            features.append((x, y, radius, floor + m.height))
         for i, (x, y, radius, _) in enumerate(features):
             for x2, y2, r2, _ in features[:i]:
                 if hypot(x - x2, y - y2) < radius + r2 + CLEARANCE:

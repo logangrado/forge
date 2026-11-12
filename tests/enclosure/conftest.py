@@ -16,4 +16,9 @@ def config(**changes):
         lid_pilot_depth=8,
         min_floor_thickness=1,
     )
+    if "mounts" in changes:
+        if "components" in changes:
+            raise ValueError("cannot supply both mounts and components")
+        mounts = changes.pop("mounts")
+        changes["components"] = [dict(x=0, y=0, width=1, depth=1, alignment="LOWER_LEFT", mounts=mounts)]
     return EnclosureConfig(**(values | changes))

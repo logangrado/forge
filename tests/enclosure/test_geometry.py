@@ -38,6 +38,41 @@ def mesh_volume(vertices):
 
 
 class TestRenderedGeometry:
+    def test_moving_component_moves_rendered_standoff(self, tmp_path):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        component = dict(x=40, y=40, width=20, depth=10, alignment="CENTER", mounts=[mount])
+        for component_x, x, occupied in [(40, 33, True), (40, 43, False), (50, 33, False), (50, 43, True)]:
+            c = config(components=[component | {"x": component_x}])
+            probe = intersection()(build_box(c), translate([x, 38, 5])(cube([0.1, 0.1, 0.1])))
+            result, output = render_stl(tmp_path, probe)
+            assert (result.returncode == 0 and output.exists()) == occupied
+            if not occupied:
+                assert "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize(
+        "alignment,dx,dy",
+        [
+            ("CENTER", -10, -5),
+            ("TOP", -10, -10),
+            ("BOTTOM", -10, 0),
+            ("LEFT", 0, -5),
+            ("RIGHT", -20, -5),
+            ("UPPER_LEFT", 0, -10),
+            ("UPPER_RIGHT", -20, -10),
+            ("LOWER_LEFT", 0, 0),
+            ("LOWER_RIGHT", -20, 0),
+        ],
+    )
+    def test_component_alignment_places_rendered_mount(self, tmp_path, alignment, dx, dy):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        component = dict(x=50, y=40, width=20, depth=10, alignment=alignment, mounts=[mount])
+        probe = intersection()(
+            build_box(config(components=[component])), translate([53 + dx, 43 + dy, 5])(cube([0.1, 0.1, 0.1]))
+        )
+        result, output = render_stl(tmp_path, probe, fn=16)
+        assert result.returncode == 0, result.stderr
+        assert mesh_volume(stl_vertices(output)) == pytest.approx(0.001, abs=0.00001)
+
     @pytest.mark.parametrize("wall", ["FRONT", "BACK", "LEFT", "RIGHT"])
     @pytest.mark.parametrize(
         "alignment,dx,dz",

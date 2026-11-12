@@ -35,7 +35,7 @@ class TestConfiguration:
 
     def test_loads_example(self):
         cfg = load_config("config/air_exchanger.yaml")
-        assert len(cfg.mounts) == 8
+        assert sum(len(c.mounts) for c in cfg.components) == 8
         assert cfg.cutouts == []
 
     @pytest.mark.parametrize("part", [build_box, build_lid])
@@ -47,9 +47,9 @@ class TestConfiguration:
         if mutation == "field":
             cfg.width = -1
         elif mutation == "nested":
-            cfg.mounts[0].pilot_allowance = 3
+            cfg.components[0].mounts[0].pilot_allowance = 3
         else:
-            cfg.mounts.append(cfg.mounts[0])
+            cfg.components[0].mounts.append(cfg.components[0].mounts[0])
         with pytest.raises(ValidationError):
             part(cfg)
 
@@ -73,3 +73,73 @@ class TestConfiguration:
             config(mounts=[mount, other | {"x": 54}], cutouts=cuts)
         with pytest.raises(ValidationError, match="overlap"):
             config(mounts=[mount, other], cutouts=[cuts[0], cuts[1] | {"x": 40}])
+
+
+class TestComponents:
+    @pytest.mark.parametrize(
+        "x,y,cutouts,error",
+        [
+            (4, 40, [], "wall"),
+            (11.5, 5.5, [], "overlap"),
+            (50, 4, [dict(wall="FRONT", x=45, y=3, width=10, height=4, alignment="LOWER_LEFT")], "wall"),
+        ],
+    )
+    def test_translated_mount_rejects_wall_boss_and_cutout_intrusions(self, x, y, cutouts, error):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        component = dict(x=x + 8, y=y + 2, width=20, depth=10, alignment="CENTER", mounts=[mount])
+        with pytest.raises(ValidationError, match=error):
+            config(components=[component], cutouts=cutouts)
+
+    @pytest.mark.parametrize(
+        "x,y,cutouts",
+        [
+            (4.02, 40, []),
+            (11.52, 5.5, []),
+            (50, 4.02, [dict(wall="FRONT", x=45, y=3, width=10, height=4, alignment="LOWER_LEFT")]),
+        ],
+    )
+    def test_translated_mount_accepts_clear_wall_boss_and_cutout(self, x, y, cutouts):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        component = dict(x=x + 8, y=y + 2, width=20, depth=10, alignment="CENTER", mounts=[mount])
+        config(components=[component], cutouts=cutouts)
+
+    def test_fixture_rejects_mounts_and_components_together(self):
+        with pytest.raises(ValueError, match="both mounts and components"):
+            config(mounts=[], components=[])
+
+    def test_rejects_overlap_between_components(self):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        component = dict(x=40, y=40, width=20, depth=10, alignment="LOWER_LEFT", mounts=[mount])
+        with pytest.raises(ValidationError, match="overlap"):
+            config(components=[component, component | {"x": 44}])
+
+    def test_rejects_old_schema(self):
+        with pytest.raises(ValidationError):
+            config().model_validate(config().model_dump() | {"mounts": []})
+
+    @pytest.mark.parametrize("part", [build_box, build_lid])
+    @pytest.mark.parametrize("field,value", [("width", 0), ("alignment", "center"), ("x", 1)])
+    def test_build_revalidates_component_mutations(self, part, field, value):
+        mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
+        cfg = config(components=[dict(x=40, y=40, width=20, depth=10, alignment="LOWER_LEFT", mounts=[mount])])
+        setattr(cfg.components[0], field, value)
+        with pytest.raises(ValidationError):
+            part(cfg)
+
+    def test_example_mount_positions_are_unchanged(self):
+        cfg = load_config("config/air_exchanger.yaml")
+        assert [
+            (c.x + m.x, c.y + m.y, m.screw_diameter, m.height, m.wall_thickness, m.pilot_allowance, m.pilot_depth)
+            for c in cfg.components
+            for m in c.mounts
+            if c.alignment == "LOWER_LEFT"
+        ] == [
+            (15, 15, 2, 5, 1.5, 0.3, 4),
+            (50.5, 15, 2, 5, 1.5, 0.3, 4),
+            (15, 94, 2, 5, 1.5, 0.3, 4),
+            (50.5, 94, 2, 5, 1.5, 0.3, 4),
+            (70, 30, 3, 5, 1.5, 0.5, 4),
+            (103, 30, 3, 5, 1.5, 0.5, 4),
+            (70, 75, 3, 5, 1.5, 0.5, 4),
+            (103, 75, 3, 5, 1.5, 0.5, 4),
+        ]

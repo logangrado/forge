@@ -9,7 +9,7 @@ Forge builds OpenSCAD geometry in Python with SolidPython2. Model modules expose
 Generate an open-top rectangular box with individual board standoffs, rectangular wall cutouts, and a separate screw-on lid. Dimensions are in millimetres. No component abstraction, board-fit guarantee, or mains-safety certification is included.
 
 - Box dimensions are external width, depth and height; height excludes the lid. Origin is the outside bottom-left corner, X across width, Y across depth and Z upward.
-- Each mounting entry specifies X, Y, screw diameter and standoff height. X and Y locate the screw axis in box coordinates; height is measured from the inside floor to the standoff top.
+- Each component specifies board width and depth, box-coordinate X/Y and alignment, and contains mounting entries in board-local coordinates measured from the lower-left corner. Each mount specifies its screw diameter and standoff height, measured from the inside floor. Board dimensions determine alignment only; board fit and collisions are not validated.
 - Each cutout specifies wall, x, y, width, height and alignment. Walls are FRONT (Y=0), BACK (Y=depth), LEFT (X=0), and RIGHT (X=width). Cutout x is horizontal from the wall's left edge as viewed from outside; y is upward from outside Z=0. Alignment positions the rectangle relative to that anchor. Openings pass through the wall.
 - Wall, floor and lid thickness, lid screw diameter, pilot-hole sizing and supporting material are configurable. Use self-tapping pilot holes; document that pilot sizing depends on screw, material and printer and needs a test print.
 - The lid sits on the rim with clearance holes aligned with pilot holes in four internal corner bosses. Output the box and lid as separate printable parts. Define pilot-hole depth and minimum remaining floor material explicitly; lid screws must not bottom out.
@@ -28,7 +28,7 @@ tests/test_enclosure.py            # public behavior and geometry tests
 README.md                          # usage, export and safety notes
 ```
 
-- The enclosure package contains general parametric code, not air-exchanger-specific configuration. Pydantic models `MountConfig`, `CutoutConfig`, and `EnclosureConfig` hold and validate inputs. Public `build_box(config)` and `build_lid(config)` return SolidPython2 geometry. Private helpers construct the shell, standoffs, lid bosses and wall-cutting solids, and derive shared fastener positions. Validation belongs at the input boundary and should report actionable errors.
+- The enclosure package contains general parametric code, not air-exchanger-specific configuration. Pydantic models `ComponentConfig`, `MountConfig`, `CutoutConfig`, and `EnclosureConfig` hold and validate inputs. Public `build_box(config)` and `build_lid(config)` return SolidPython2 geometry. Private helpers construct the shell, standoffs, lid bosses and wall-cutting solids, and derive shared fastener positions. Validation belongs at the input boundary and should report actionable errors.
 - Add a YAML configuration loader that validates parsed data through the same public models. Declare a YAML parsing dependency.
 - The example YAML has eight individual mounts using the 35.5 × 79 mm M2 and 33 × 45 mm M3 patterns, with no assumed cable openings. Box dimensions and pattern placement are clearly provisional.
 - Extend the CLI to accept a YAML path and a box-or-lid part selection, then load that single configuration and call the corresponding generic build function. Export each selected part separately through the existing renderer. Do not add enclosure-specific model modules. Preserve existing model commands.
@@ -50,6 +50,17 @@ class MountConfig(BaseModel):
     wall_thickness: float  # radial material around the pilot
     pilot_allowance: float  # screw diameter minus pilot diameter
     pilot_depth: float
+
+class ComponentConfig(BaseModel):
+    x: float  # box-coordinate anchor
+    y: float
+    width: float  # board footprint
+    depth: float
+    alignment: Literal[
+        "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT",
+        "UPPER_LEFT", "UPPER_RIGHT", "LOWER_LEFT", "LOWER_RIGHT",
+    ]
+    mounts: list[MountConfig] = Field(default_factory=list)
 
 class CutoutConfig(BaseModel):
     wall: Literal["FRONT", "BACK", "LEFT", "RIGHT"]
@@ -77,11 +88,11 @@ class EnclosureConfig(BaseModel):
     lid_pilot_depth: float
     min_floor_thickness: float    # material below blind holes
 
-    mounts: list[MountConfig] = Field(default_factory=list)
+    components: list[ComponentConfig] = Field(default_factory=list)
     cutouts: list[CutoutConfig] = Field(default_factory=list)
 ```
 
-Use separate `x` and `y` fields rather than a two-element list: their meaning is visible in YAML and validation errors, and they are consistent with mount coordinates. Alignment names describe the point on the opening placed at `(x, y)`; for example, `LOWER_LEFT` puts the opening above and to the right of the anchor. `TOP` and `BOTTOM` are horizontally centered, and `LEFT` and `RIGHT` are vertically centered. All literal and enum values use ALL_CAPS.
+Use separate `x` and `y` fields rather than a two-element list: their meaning is visible in YAML and validation errors. Component coordinates are box-local; mount coordinates are relative to the board's lower-left corner. Alignment names describe the point on the opening placed at `(x, y)`; for example, `LOWER_LEFT` puts the opening above and to the right of the anchor. `TOP` and `BOTTOM` are horizontally centered, and `LEFT` and `RIGHT` are vertically centered. All literal and enum values use ALL_CAPS.
 
 Each mount owns its supporting-material and pilot-hole settings, so mounts can differ and `MountConfig` contains everything needed to construct a standoff. Both parts use the same enclosure configuration. A mount pilot is centered on the mount and bored down from its top; a lid pilot is bored down from the rim. The pilot diameters are the corresponding screw diameters minus their allowances, and the lid clearance-hole diameter is screw diameter plus clearance allowance. The actual screw length is selected separately: its penetration into the boss must be less than the pilot depth. No model can guarantee that an unspecified screw will not bottom out.
 

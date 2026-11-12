@@ -23,11 +23,17 @@ uv run forge enclosure config/air_exchanger.yaml lid --no-show
 ```
 
 The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
-Python callers can use `load_config(path)`, `EnclosureConfig`, `MountConfig`,
+Python callers can use `load_config(path)`, `EnclosureConfig`, `ComponentConfig`, `MountConfig`,
 `CutoutConfig`, `build_box(config)` and `build_lid(config)` from
 `forge.enclosure`. All dimensions are millimetres. The origin is the outside
 bottom-left corner; X is width, Y depth and Z height. Box height excludes the lid.
-Mount X/Y are screw axes and height is measured above the inside floor. Each
+Each component describes a board footprint with width and depth, an X/Y box anchor
+and an alignment (the same uppercase names used for cutouts). The named point on
+the footprint is placed at the anchor, with upper toward increasing Y. Mount X/Y
+are screw axes local to the board lower-left; height is measured above the inside
+floor. Width and depth only determine alignment: board fit and board collisions
+are not validated, and rotation is not supported. Top-level mounts are not
+supported. Each
 mount has its own screw diameter, radial wall thickness, pilot allowance (screw
 minus pilot diameter), and pilot depth. The four lid bosses have shared settings;
 lid clearance allowance is added to screw diameter. The lid is printed flat at
