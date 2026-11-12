@@ -64,12 +64,21 @@ def preview(model: str, fn: int) -> None:
 @click.argument("part", type=click.Choice(["box", "lid"]))
 @click.option("--fn", default=64, show_default=True, help="OpenSCAD $fn resolution")
 @click.option("--no-show", is_flag=True, help="Skip opening the viewer")
-def enclosure(config_path, part: str, fn: int, no_show: bool) -> None:
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, dir_okay=True, exists=False, path_type=Path),
+    default=None,
+    help="Directory to write SCAD and STL files (created if missing)",
+)
+def enclosure(config_path, part: str, fn: int, no_show: bool, out_dir: Path | None) -> None:
     """Render one part from an enclosure YAML configuration."""
     try:
         config = load_config(config_path)
     except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
         raise click.ClickException(str(exc)) from exc
     geometry = build_box(config) if part == "box" else build_lid(config)
-    path = render_model(geometry, name=f"{config_path.stem}_{part}", fn=fn, show=not no_show)
+    try:
+        path = render_model(geometry, name=f"{config_path.stem}_{part}", fn=fn, show=not no_show, out_dir=out_dir)
+    except OSError as exc:
+        raise click.ClickException(f"Rendering failed: {exc}") from exc
     click.echo(f"STL written to {path}")

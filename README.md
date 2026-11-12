@@ -22,6 +22,8 @@ uv run forge enclosure config/air_exchanger.yaml box --no-show
 uv run forge enclosure config/air_exchanger.yaml lid --no-show
 ```
 
+Pass `--out-dir DIR` to write the SCAD and STL files elsewhere (nested directories are created; the default is `build/<config-stem>_<part>` under the project root).
+
 The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
 Python callers can use `load_config(path)`, `EnclosureConfig`, `ComponentConfig`, `MountConfig`,
 `CutoutConfig`, `build_box(config)` and `build_lid(config)` from
