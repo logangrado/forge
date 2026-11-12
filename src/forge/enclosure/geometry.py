@@ -1,6 +1,7 @@
 from solid2 import cube, cylinder, linear_extrude, offset, polygon, rotate, square, translate
 
-from .config import EnclosureConfig, cutout_bounds, fastener_positions, resolved_mounts
+from .config import EnclosureConfig
+from .layout import cutout_bounds, fastener_positions, registration_segments, resolved_mounts
 
 # Extend cutters by 0.01 mm to avoid coincident Boolean faces.
 EPSILON = 0.01
@@ -57,9 +58,10 @@ def _build_lid_boss(diameter, height, pilot_diameter, pilot_depth):
     )
 
 
-def _build_cutout(cutout, *, wall_thickness):
+def _build_cutout(cutout, *, wall_thickness, box_height):
     a, z, b, top = cutout_bounds(cutout)
-    return translate([a, -EPSILON, z])(cube([b - a, wall_thickness + 2 * EPSILON, top - z]))
+    extra = EPSILON if top == box_height else 0
+    return translate([a, -EPSILON, z])(cube([b - a, wall_thickness + 2 * EPSILON, top - z + extra]))
 
 
 def _build_lid_clearance_hole(diameter, thickness):
@@ -106,7 +108,7 @@ def build_box(config: EnclosureConfig):
             )
         )
     for cutout in c.cutouts:
-        cutter = _build_cutout(cutout, wall_thickness=c.wall_thickness)
+        cutter = _build_cutout(cutout, wall_thickness=c.wall_thickness, box_height=c.height)
         if cutout.wall == "BACK":
             cutter = translate([c.width, c.depth, 0])(rotate([0, 0, 180])(cutter))
         elif cutout.wall == "LEFT":
@@ -122,7 +124,12 @@ def build_box(config: EnclosureConfig):
 def build_lid(config: EnclosureConfig):
     config = EnclosureConfig.model_validate(config.model_dump())
     solid = _edged_block(config.width, config.depth, config.lid.thickness, config.edges.size, config.edges.style)
-    solid *= translate([0, config.depth, config.lid.thickness])(rotate([180, 0, 0])(solid))
+    if config.lid.registration:
+        overlap = min(EPSILON, config.lid.thickness)
+        for x1, y1, x2, y2 in registration_segments(config):
+            solid += translate([x1, y1, config.lid.thickness - overlap])(
+                cube([x2 - x1, y2 - y1, config.lid.registration.depth + overlap])
+            )
     for x, y in fastener_positions(
         config.width, config.depth, config.wall_thickness, config.lid.fastener.boss_diameter
     ):

@@ -38,6 +38,8 @@ def config(**changes):
         for key in ("screw_diameter", "pilot_allowance", "pilot_depth", "clearance_allowance", "boss_diameter")
     }
     lid = {"thickness": values.pop("lid_thickness"), "fastener": fastener}
+    if "registration" in values:
+        lid["registration"] = values.pop("registration")
     width, depth = values.pop("width"), values.pop("depth")
     wall = values["wall_thickness"]
     components = values.pop("components", [])

@@ -6,6 +6,7 @@ from .config import (
     FloorConfig,
     LidConfig,
     LidFastenerConfig,
+    LidRegistrationConfig,
     MountConfig,
     load_config,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "FloorConfig",
     "LidConfig",
     "LidFastenerConfig",
+    "LidRegistrationConfig",
     "MountConfig",
     "build_box",
     "build_lid",

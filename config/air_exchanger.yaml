@@ -10,6 +10,10 @@ edges:
   size: 2
 lid:
   thickness: 4
+  registration:
+    depth: 2
+    thickness: 1.2
+    clearance: 0.25
   fastener:
     screw_diameter: 3
     pilot_allowance: 0.5

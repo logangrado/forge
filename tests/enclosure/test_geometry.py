@@ -2,7 +2,7 @@ import math
 import subprocess
 
 import pytest
-from solid2 import cube, intersection, scad_render, translate
+from solid2 import cube, intersection, rotate, scad_render, translate
 
 from forge.enclosure import build_box, build_lid, load_config
 
@@ -58,7 +58,6 @@ class TestRenderedGeometry:
             (build_box, (50, 0.35, 0.35), False),
             (build_box, (50, 2.35, 2.35), True),
             (build_lid, (50, 0.35, 0.35), False),
-            (build_lid, (50, 0.35, 1.60), False),
         ],
     )
     def test_rendered_edge_profiles_differ(self, tmp_path, style, rounded, part, point, invert):
@@ -73,7 +72,7 @@ class TestRenderedGeometry:
     def test_edged_fasteners_align_and_mate_when_assembled(self, tmp_path, style):
         c = config(edge_style=style, edge_size=1)
         box, lid = build_box(c), build_lid(c)
-        assembled = box + translate([0, 0, c.height])(lid)
+        assembled = box + translate([0, c.depth, c.height + c.lid.thickness])(rotate([180, 0, 0])(lid))
         for x, y in [(4, 4), (96, 4), (4, 76), (96, 76)]:
             direction = 1 if x < 50 else -1
             for geometry, offset, z, height, occupied in [
@@ -396,3 +395,75 @@ class TestRenderedLayout:
         assert result.returncode == 0, result.stderr
         vertices = stl_vertices(output)
         assert (max(v[0] for v in vertices), max(v[1] for v in vertices)) == pytest.approx(after, abs=0.001)
+
+
+@pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+def test_deep_registration_clears_treated_floor(tmp_path, style):
+    registration = dict(depth=27.9, thickness=1.2, clearance=0.25)
+    with pytest.raises(ValueError, match="registration.*floor"):
+        config(registration=registration, edge_style=style, edge_size=1)
+    c = config(registration=registration | {"depth": 26.99}, edge_style=style, edge_size=1)
+    lid = translate([0, c.depth, c.height + c.lid.thickness])(rotate([180, 0, 0])(build_lid(c)))
+    result, output = render_stl(tmp_path, intersection()(build_box(c), lid), fn=32)
+    if result.returncode == 0:
+        assert {v[2] for v in stl_vertices(output)} == {c.height}
+    else:
+        assert "empty" in result.stderr.lower()
+
+
+@pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+@pytest.mark.parametrize("thickness,edge_size", [(0.005, 0), (2, 0), (2, 1)])
+def test_registered_lid_is_one_watertight_mesh(tmp_path, style, thickness, edge_size):
+    c = config(
+        registration=dict(depth=2, thickness=1.2, clearance=0.25),
+        edge_style=style,
+        edge_size=edge_size,
+        lid_thickness=thickness,
+    )
+    result, output = render_stl(tmp_path, build_lid(c), fn=32)
+    assert result.returncode == 0, result.stderr
+    vertices = stl_vertices(output)
+    assert [(min(axis), max(axis)) for axis in zip(*vertices, strict=True)] == [
+        (0, 100),
+        (0, 80),
+        (0, thickness + 2),
+    ]
+    triangles = [vertices[i : i + 3] for i in range(0, len(vertices), 3)]
+    edges = {}
+    for i, triangle in enumerate(triangles):
+        for a, b in zip(triangle, triangle[1:] + triangle[:1], strict=True):
+            edges.setdefault(tuple(sorted((a, b))), []).append(i)
+    assert all(len(faces) == 2 for faces in edges.values())
+    neighbors = [set() for _ in triangles]
+    for a, b in edges.values():
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+    seen, pending = set(), [0]
+    while pending:
+        face = pending.pop()
+        if face not in seen:
+            seen.add(face)
+            pending.extend(neighbors[face] - seen)
+    assert len(seen) == len(triangles)
+
+
+@pytest.mark.parametrize("wall", ["FRONT", "BACK", "LEFT", "RIGHT"])
+def test_registered_rim_cutout_opens_each_wall_and_protects_bosses(tmp_path, wall):
+    registration = dict(depth=2, thickness=1.2, clearance=0.25)
+    cutout = dict(wall=wall, x=40, y=27, width=5, height=3, alignment="LOWER_LEFT")
+    c = config(registration=registration, cutouts=[cutout])
+    x, y = {"FRONT": (41, 0.5), "BACK": (59, 79.5), "LEFT": (0.5, 39), "RIGHT": (99.5, 41)}[wall]
+    probe = intersection()(build_box(c), translate([x, y, 29.9])(cube([0.1] * 3)))
+    result, _ = render_stl(tmp_path, probe)
+    assert result.returncode != 0 and "empty" in result.stderr.lower()
+    with pytest.raises(ValueError, match="boss"):
+        config(registration=registration, cutouts=[cutout | {"x": 4}])
+
+
+@pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+@pytest.mark.parametrize("point", [(50, 0.1, 0.1), (50, 2.1, 3), (7.9, 2.3, 3)])
+def test_registered_lid_empty_profile_probes_report_empty(tmp_path, style, point):
+    c = config(registration=dict(depth=2, thickness=1.2, clearance=0.25), edge_style=style, edge_size=1)
+    probe = intersection()(build_lid(c), translate(point)(cube([0.05] * 3)))
+    result, _ = render_stl(tmp_path, probe, fn=32)
+    assert result.returncode != 0 and "empty" in result.stderr.lower()

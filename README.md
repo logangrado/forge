@@ -26,7 +26,7 @@ Pass `--out-dir DIR` to write the SCAD and STL files elsewhere (nested directori
 
 The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
 Python callers can use `load_config(path)`, `EnclosureConfig`, `FloorConfig`,
-`EdgeConfig`, `LidConfig`, `LidFastenerConfig`, `ComponentConfig`, `MountConfig`,
+`EdgeConfig`, `LidConfig`, `LidFastenerConfig`, `LidRegistrationConfig`, `ComponentConfig`, `MountConfig`,
 `CutoutConfig`, `build_box(config)` and `build_lid(config)` from `forge.enclosure`.
 Old flat configuration fields are rejected.
 
@@ -46,8 +46,8 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
   chamfer size, default 0 (square). Size cannot exceed wall or floor thickness
   or half lid thickness, and must be strictly less than half the interior width
   and depth. Lid clearance holes must remain on the flat face. Both parts share
-  the maximum exterior footprint; box bottom and interior edges and both lid
-  perimeter edges are treated, with central mating surfaces flat.
+  the maximum exterior footprint; box bottom and interior edges and the lid's
+  exterior face perimeter are treated. The lid's mating perimeter remains square.
 - `lid.thickness`: thickness of the separate lid, printed flat at Z=0.
   `lid.fastener` defines the four shared corner screws: `screw_diameter`,
   `pilot_allowance` (subtracted from screw diameter for the boss pilot),
@@ -58,6 +58,14 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
   Corner and edge treatment must leave the pilot supported and lid holes on
   the flat face. Pilot diameter must be positive and the
   boss must provide at least 1 mm radial material around the screw.
+- `lid.registration` is optional (omitted means no lip); it specifies positive
+  `depth`, `thickness`, and non-negative per-side `clearance`. Four straight
+  underside segments stop short of the corner bosses. Depth must leave space
+  above the floor plus the full edge size (a conservative bound for either
+  floor transition), and segments must clear standoffs. The lid prints with its
+  exterior face at Z=0 and lip upwards; assemble by rotating 180 degrees about
+  X then translating by `[0, depth, height + lid.thickness]`. Calibrate the
+  clearance with a test print.
 - `components`: non-empty list of boards. Each has layout-coordinate `x`, `y`,
   physical `width`, `depth`, `alignment`, optional `rotation` in degrees (default
   zero), and optional `mounts`. Positive rotation is counterclockwise about the
@@ -74,7 +82,8 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
 - `cutouts`: optional list; each has `wall`, `x`, `y`, `width`, `height`, and
   `alignment`. Walls are `FRONT` (Y=0), `BACK` (Y=depth), `LEFT` (X=0),
   `RIGHT` (X=width). Cutout X is horizontal from the wall's left as viewed from
-  outside; Y is height above the outside bottom.
+  outside; Y is height above the outside bottom. Openings may reach the rim;
+  this removes rim support and a registration lip can obstruct the opening.
 
 Alignment names for components and cutouts are `CENTER`, `TOP`, `BOTTOM`,
 `LEFT`, `RIGHT`, `UPPER_LEFT`, `UPPER_RIGHT`, `LOWER_LEFT`, and `LOWER_RIGHT`.
@@ -88,5 +97,5 @@ bottom out.
 All example dimensions and placements are provisional, with no assumed cable
 openings. Measure the boards and test print: self-tapping pilot sizing depends
 on screw, material and printer. This design does not guarantee board fit or
-mains safety. Mains applications require appropriate insulation, separation,
+board heights, registration-to-board clearance, or mains safety. Mains applications require appropriate insulation, separation,
 material and cable retention.
