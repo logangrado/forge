@@ -3,7 +3,7 @@ from __future__ import annotations
 from math import hypot, isfinite, sqrt
 from typing import TYPE_CHECKING
 
-from .layout import cutout_bounds, fastener_positions, registration_segments, resolved_mounts
+from .layout import boss_support_rectangles, cutout_bounds, fastener_positions, resolved_mounts
 
 if TYPE_CHECKING:
     from .config import EnclosureConfig
@@ -73,10 +73,7 @@ def validate_placement(config: EnclosureConfig):
     for x, y, m in resolved_mounts(config):
         radius = m.screw_diameter / 2 + m.wall_thickness + CLEARANCE
         for bx, by in positions:
-            left, right = sorted((wall if bx < w / 2 else w - wall, bx))
-            bottom, top = sorted((wall if by < d / 2 else d - wall, by))
-            rectangles = ((left, bottom, right, top), (left, by - r, right, by + r), (bx - r, bottom, bx + r, top))
-            for x1, y1, x2, y2 in rectangles:
+            for x1, y1, x2, y2 in boss_support_rectangles(w, d, wall, r, bx, by):
                 if hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2)) < radius:
                     raise ValueError("mounts and lid bosses must not overlap")
     _validate_cutouts(config, features)
@@ -90,16 +87,28 @@ def _validate_registration(config):
     # Conservatively keep the lip above the entire interior floor transition.
     if registration.depth >= config.height - config.floor.thickness - config.edges.size:
         raise ValueError("registration depth must leave clearance above the treated floor")
-    segments = registration_segments(config)
-    if any(x1 >= x2 or y1 >= y2 for x1, y1, x2, y2 in segments):
-        raise ValueError("registration segments require more interior space")
-    if 2 * (config.wall_thickness + registration.clearance + registration.thickness) >= min(config.width, config.depth):
+    inset = registration.clearance + registration.thickness
+    if min(config.width, config.depth) <= 2 * (config.lid.fastener.boss_diameter + registration.clearance):
+        raise ValueError("registration requires more space between expanded bosses")
+    if _registration_boundary_distance(config, config.width / 2, config.depth / 2) <= inset:
         raise ValueError("registration thickness requires more interior space")
     for x, y, mount in resolved_mounts(config):
         if config.floor.thickness + mount.height > config.height - registration.depth - CLEARANCE:
-            radius = mount.screw_diameter / 2 + mount.wall_thickness + registration.clearance
-            if any(hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2)) < radius for x1, y1, x2, y2 in segments):
+            radius = mount.screw_diameter / 2 + mount.wall_thickness + CLEARANCE
+            distance = _registration_boundary_distance(config, x, y)
+            if distance - radius < inset:
                 raise ValueError("registration intersects mount")
+
+
+def _registration_boundary_distance(config, x, y):
+    w, d, wall = config.width, config.depth, config.wall_thickness
+    r = config.lid.fastener.boss_diameter / 2
+    distance = min(x - wall, w - wall - x, y - wall, d - wall - y)
+    for bx, by in fastener_positions(w, d, wall, 2 * r):
+        distance = min(distance, hypot(x - bx, y - by) - r)
+        for x1, y1, x2, y2 in boss_support_rectangles(w, d, wall, r, bx, by):
+            distance = min(distance, hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2)))
+    return distance
 
 
 def _validate_cutouts(config, features):

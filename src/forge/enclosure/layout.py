@@ -6,6 +6,12 @@ def fastener_positions(width, depth, wall, diameter):
     return ((offset, offset), (width - offset, offset), (offset, depth - offset), (width - offset, depth - offset))
 
 
+def boss_support_rectangles(width, depth, wall, radius, x, y):
+    left, right = sorted((wall if x < width / 2 else width - wall, x))
+    bottom, top = sorted((wall if y < depth / 2 else depth - wall, y))
+    return ((left, bottom, right, top), (left, y - radius, right, y + radius), (x - radius, bottom, x + radius, top))
+
+
 def aligned_bounds(c, height, width=None):
     width = c.width if width is None else width
     horizontal = (
@@ -65,17 +71,3 @@ def resolved_mounts(config):
                 y - origin_y + offset + mount.x * sine + mount.y * cosine - min_y,
                 mount,
             )
-
-
-def registration_segments(config):
-    registration = config.lid.registration
-    inset = config.wall_thickness + registration.clearance
-    thickness = registration.thickness
-    end = max(config.wall_thickness, config.lid.fastener.boss_diameter) + registration.clearance
-    w, d = config.width, config.depth
-    return (
-        (end, inset, w - end, inset + thickness),
-        (end, d - inset - thickness, w - end, d - inset),
-        (inset, end, inset + thickness, d - end),
-        (w - inset - thickness, end, w - inset, d - end),
-    )

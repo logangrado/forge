@@ -1,7 +1,7 @@
-from solid2 import cube, cylinder, linear_extrude, offset, polygon, rotate, square, translate
+from solid2 import circle, cube, cylinder, linear_extrude, offset, polygon, rotate, square, translate
 
 from .config import EnclosureConfig
-from .layout import cutout_bounds, fastener_positions, registration_segments, resolved_mounts
+from .layout import boss_support_rectangles, cutout_bounds, fastener_positions, resolved_mounts
 
 # Extend cutters by 0.01 mm to avoid coincident Boolean faces.
 EPSILON = 0.01
@@ -14,27 +14,29 @@ def _profile(width, height, size, style):
     return bottom + translate([0, size])(square([width, height - size]))
 
 
+def _footprint(width, depth, size, style):
+    if not size:
+        return square([width, depth])
+    if style == "ROUNDED":
+        return offset(r=size)(square([width - 2 * size, depth - 2 * size])).translate([size, size])
+    return polygon(
+        [
+            [size, 0],
+            [width - size, 0],
+            [width, size],
+            [width, depth - size],
+            [width - size, depth],
+            [size, depth],
+            [0, depth - size],
+            [0, size],
+        ]
+    )
+
+
 def _edged_block(width, depth, height, size, style):
     if not size:
         return cube([width, depth, height])
-    footprint = (
-        linear_extrude(height)(offset(r=size)(square([width - 2 * size, depth - 2 * size])).translate([size, size]))
-        if style == "ROUNDED"
-        else linear_extrude(height)(
-            polygon(
-                [
-                    [size, 0],
-                    [width - size, 0],
-                    [width, size],
-                    [width, depth - size],
-                    [width - size, depth],
-                    [size, depth],
-                    [0, depth - size],
-                    [0, size],
-                ]
-            )
-        )
-    )
+    footprint = linear_extrude(height)(_footprint(width, depth, size, style))
     xz = translate([0, depth, 0])(rotate([90, 0, 0])(linear_extrude(depth)(_profile(width, height, size, style))))
     yz = rotate([0, 0, 90])(rotate([90, 0, 0])(linear_extrude(width)(_profile(depth, height, size, style))))
     return footprint * xz * yz
@@ -82,15 +84,10 @@ def build_box(config: EnclosureConfig):
             )
         )
         r = c.lid.fastener.boss_diameter / 2
-        left, right = sorted((c.wall_thickness if x < c.width / 2 else c.width - c.wall_thickness, x))
-        bottom, top = sorted((c.wall_thickness if y < c.depth / 2 else c.depth - c.wall_thickness, y))
-        solid += translate([left, bottom, c.floor.thickness])(
-            cube([right - left, top - bottom, c.height - c.floor.thickness])
-        )
-        solid += translate([left, y - r, c.floor.thickness])(cube([right - left, 2 * r, c.height - c.floor.thickness]))
-        solid += translate([x - r, bottom, c.floor.thickness])(
-            cube([2 * r, top - bottom, c.height - c.floor.thickness])
-        )
+        for left, bottom, right, top in boss_support_rectangles(c.width, c.depth, c.wall_thickness, r, x, y):
+            solid += translate([left, bottom, c.floor.thickness])(
+                cube([right - left, top - bottom, c.height - c.floor.thickness])
+            )
         holes.append(
             translate([x, y, c.height - c.lid.fastener.pilot_depth])(
                 cylinder(
@@ -126,10 +123,22 @@ def build_lid(config: EnclosureConfig):
     solid = _edged_block(config.width, config.depth, config.lid.thickness, config.edges.size, config.edges.style)
     if config.lid.registration:
         overlap = min(EPSILON, config.lid.thickness)
-        for x1, y1, x2, y2 in registration_segments(config):
-            solid += translate([x1, y1, config.lid.thickness - overlap])(
-                cube([x2 - x1, y2 - y1, config.lid.registration.depth + overlap])
-            )
+        wall = config.wall_thickness
+        radius = config.lid.fastener.boss_diameter / 2
+        interior = translate([wall, wall])(
+            _footprint(config.width - 2 * wall, config.depth - 2 * wall, config.edges.size, config.edges.style)
+        )
+        for x, y in fastener_positions(config.width, config.depth, wall, 2 * radius):
+            boss = translate([x, y])(circle(r=radius))
+            for left, bottom, right, top in boss_support_rectangles(config.width, config.depth, wall, radius, x, y):
+                boss += translate([left, bottom])(square([right - left, top - bottom]))
+            interior -= boss
+        clearance = config.lid.registration.clearance
+        outer = offset(r=-clearance)(interior) if clearance else interior
+        inner = offset(r=-config.lid.registration.thickness)(outer)
+        solid += translate([0, 0, config.lid.thickness - overlap])(
+            linear_extrude(config.lid.registration.depth + overlap)(outer - inner)
+        )
     for x, y in fastener_positions(
         config.width, config.depth, config.wall_thickness, config.lid.fastener.boss_diameter
     ):

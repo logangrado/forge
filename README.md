@@ -59,11 +59,14 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
   the flat face. Pilot diameter must be positive and the
   boss must provide at least 1 mm radial material around the screw.
 - `lid.registration` is optional (omitted means no lip); it specifies positive
-  `depth`, `thickness`, and non-negative per-side `clearance`. Four straight
-  underside segments stop short of the corner bosses. Depth must leave space
-  above the floor plus the full edge size (a conservative bound for either
-  floor transition), and segments must clear standoffs. The lid prints with its
-  exterior face at Z=0 and lip upwards; assemble by rotating 180 degrees about
+  `depth`, `thickness`, and non-negative per-side `clearance`. A continuous
+  underside lip follows the treated inside wall footprint and curves around the boss footprints.
+  Depth must leave space above the floor plus the full edge size (a conservative
+  bound for either floor transition). To avoid disconnected lip islands, both enclosure dimensions
+  must exceed twice the boss diameter plus twice the clearance. Tall mounts must clear the
+  entire lip and clearance region; this conservative check accounts for faceted bosses at any
+  export resolution and can reject physically clear mounts. The lid
+  prints with its exterior face at Z=0 and lip upwards; assemble by rotating 180 degrees about
   X then translating by `[0, depth, height + lid.thickness]`. Calibrate the
   clearance with a test print.
 - `components`: non-empty list of boards. Each has layout-coordinate `x`, `y`,
