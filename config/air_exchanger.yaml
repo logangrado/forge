@@ -1,0 +1,23 @@
+# Provisional dimensions and positions; measure the actual boards before printing.
+width: 120
+depth: 110
+height: 30
+wall_thickness: 2
+floor_thickness: 2
+lid_thickness: 2
+lid_screw_diameter: 3
+lid_pilot_allowance: 0.5
+lid_clearance_allowance: 0.3
+lid_boss_diameter: 8
+lid_pilot_depth: 8
+min_floor_thickness: 1
+mounts:
+  - {x: 15, y: 15, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
+  - {x: 50.5, y: 15, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
+  - {x: 15, y: 94, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
+  - {x: 50.5, y: 94, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
+  - {x: 70, y: 30, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
+  - {x: 103, y: 30, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
+  - {x: 70, y: 75, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
+  - {x: 103, y: 75, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
+cutouts: []

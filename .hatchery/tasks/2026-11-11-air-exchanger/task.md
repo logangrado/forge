@@ -1,25 +1,17 @@
 # Task: air-exchanger
 
-**Status**: in-progress
+**Status**: complete
 **Branch**: hatchery/air-exchanger
 **Created**: 2026-11-11 17:49
 
 ## Objective
 
-We are building an enclosure for my air exchanger control board.
-
-Please look at plan.md
-
-## Agreed Plan
-
-*(To be filled in after planning discussion)*
-
-## Progress Log
-
-*(Steps will appear here once the plan is agreed)*
+Build the first iteration of a parametric enclosure for an air exchanger control board.
 
 ## Summary
 
-*(Fill in on completion — then remove Agreed Plan and Progress Log above.
-Cover: key decisions made, patterns established, files changed, gotchas,
-and anything a future agent working in this repo should know.)*
+- Implemented generic enclosure configuration, validation and square box/lid geometry in `src/forge/enclosure/`. One YAML file defines both parts; individual mounts own their screw and pilot settings. Cutouts use wall-local anchors and uppercase alignment values.
+- Added generic `forge enclosure CONFIG PART` export and the provisional `config/air_exchanger.yaml`; no air-exchanger-specific model modules. Added PyYAML, documentation and public-behavior tests. `plan.md` records the design.
+- The lid uses four shared corner-boss axes and blind pilot holes; screws must be selected not to bottom out. Placement validation uses 0.01 mm clearance, with 0.5 mm boss-to-wall overlap. Build functions revalidate mutable configurations.
+- Rounding, chamfers and a lid lip are intentionally deferred. Example dimensions and placements are provisional; physical fit, screw calibration and electrical safety have not been verified.
+- Focused enclosure and renderer tests: 86 passed; Ruff and diff checks passed. Both example STLs rendered: box bounds 120 × 110 × 30 mm, lid 120 × 110 × 2 mm; each had one vertex-connected component and every triangulated edge occurred twice. Full suite could not collect because the BOSL2 submodule is not initialized (`lib/BOSL2/rounding.scad` missing).

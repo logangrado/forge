@@ -1,0 +1,162 @@
+from math import hypot
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# Placement clearance is independent of the small Boolean overlap used in geometry.
+CLEARANCE = 0.01
+BOSS_WALL_OVERLAP = 0.5
+
+
+class MountConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: NonNegative
+    y: NonNegative
+    screw_diameter: Positive
+    height: Positive
+    wall_thickness: Positive
+    pilot_allowance: NonNegative
+    pilot_depth: Positive
+
+    @model_validator(mode="after")
+    def validate_pilot(self):
+        if self.pilot_allowance >= self.screw_diameter:
+            raise ValueError("mount pilot diameter must be positive")
+        return self
+
+
+class CutoutConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    wall: Literal["FRONT", "BACK", "LEFT", "RIGHT"]
+    x: NonNegative
+    y: NonNegative
+    width: Positive
+    height: Positive
+    alignment: Literal[
+        "CENTER", "TOP", "BOTTOM", "LEFT", "RIGHT", "UPPER_LEFT", "UPPER_RIGHT", "LOWER_LEFT", "LOWER_RIGHT"
+    ]
+
+
+def fastener_positions(width, depth, wall, diameter):
+    offset = wall + diameter / 2 - BOSS_WALL_OVERLAP
+    return ((offset, offset), (width - offset, offset), (offset, depth - offset), (width - offset, depth - offset))
+
+
+def cutout_bounds(c):
+    horizontal = (
+        0
+        if c.alignment in ("LEFT", "UPPER_LEFT", "LOWER_LEFT")
+        else (1 if c.alignment in ("RIGHT", "UPPER_RIGHT", "LOWER_RIGHT") else 0.5)
+    )
+    vertical = (
+        0
+        if c.alignment in ("BOTTOM", "LOWER_LEFT", "LOWER_RIGHT")
+        else (1 if c.alignment in ("TOP", "UPPER_LEFT", "UPPER_RIGHT") else 0.5)
+    )
+    return (
+        c.x - c.width * horizontal,
+        c.y - c.height * vertical,
+        c.x + c.width * (1 - horizontal),
+        c.y + c.height * (1 - vertical),
+    )
+
+
+class EnclosureConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    width: Positive
+    depth: Positive
+    height: Positive
+    wall_thickness: Positive
+    floor_thickness: Positive
+    lid_thickness: Positive
+    lid_screw_diameter: Positive
+    lid_pilot_allowance: NonNegative
+    lid_clearance_allowance: NonNegative
+    lid_boss_diameter: Positive
+    lid_pilot_depth: Positive
+    min_floor_thickness: Positive
+    mounts: list[MountConfig] = Field(default_factory=list)
+    cutouts: list[CutoutConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_placement(self):
+        w, d, h, wall, floor = self.width, self.depth, self.height, self.wall_thickness, self.floor_thickness
+        if 2 * wall >= min(w, d) or floor >= h or self.min_floor_thickness > floor:
+            raise ValueError("walls and floor must leave interior space and minimum floor material")
+        pilot = self.lid_screw_diameter - self.lid_pilot_allowance
+        if (
+            pilot <= 0
+            or self.lid_boss_diameter < self.lid_screw_diameter + 2
+            or self.lid_screw_diameter + self.lid_clearance_allowance >= self.lid_boss_diameter
+        ):
+            raise ValueError("lid pilot must be positive and boss needs at least 1 mm radial material")
+        if wall < BOSS_WALL_OVERLAP or self.lid_pilot_depth > h - self.min_floor_thickness:
+            raise ValueError("lid boss wall overlap or pilot depth is invalid")
+        r = self.lid_boss_diameter / 2
+        positions = fastener_positions(w, d, wall, self.lid_boss_diameter)
+        if (
+            positions[0][0] - self.lid_screw_diameter / 2 <= wall
+            or positions[0][1] - self.lid_screw_diameter / 2 <= wall
+        ):
+            raise ValueError("lid boss pilot needs interior material")
+        features = []
+        for x, y in positions:
+            if x - r < 0 or y - r < 0 or x + r > w or y + r > d:
+                raise ValueError("lid boss outside box")
+            features.append((x, y, r, h))
+        for m in self.mounts:
+            radius = m.screw_diameter / 2 + m.wall_thickness
+            if (
+                m.x - radius < wall + CLEARANCE
+                or m.x + radius > w - wall - CLEARANCE
+                or m.y - radius < wall + CLEARANCE
+                or m.y + radius > d - wall - CLEARANCE
+            ):
+                raise ValueError("mount outside interior or too close to wall")
+            if floor + m.height > h or m.pilot_depth > floor + m.height - self.min_floor_thickness:
+                raise ValueError("mount height or pilot depth exceeds available material")
+            features.append((m.x, m.y, radius, floor + m.height))
+        for i, (x, y, radius, _) in enumerate(features):
+            for x2, y2, r2, _ in features[:i]:
+                if hypot(x - x2, y - y2) < radius + r2 + CLEARANCE:
+                    raise ValueError("mounts and lid bosses must not overlap")
+        self._validate_cutouts(features)
+        return self
+
+    def _validate_cutouts(self, features):
+        w, d, h, wall, floor = self.width, self.depth, self.height, self.wall_thickness, self.floor_thickness
+        rectangles = []
+        for c in self.cutouts:
+            a, z, b, top = cutout_bounds(c)
+            length = w if c.wall in ("FRONT", "BACK") else d
+            if a < wall + CLEARANCE or b > length - wall - CLEARANCE or z < floor + CLEARANCE or top > h - CLEARANCE:
+                raise ValueError("cutout intersects floor, rim, or wall edge")
+            for x, y, radius, feature_top in features:
+                horizontal = x if c.wall == "FRONT" else w - x if c.wall == "BACK" else d - y if c.wall == "LEFT" else y
+                distance = y if c.wall == "FRONT" else d - y if c.wall == "BACK" else x if c.wall == "LEFT" else w - x
+                if (
+                    distance < wall + radius + CLEARANCE
+                    and a < horizontal + radius + CLEARANCE
+                    and b > horizontal - radius - CLEARANCE
+                    and z < feature_top + CLEARANCE
+                ):
+                    raise ValueError("cutout intersects mount or lid boss")
+            for wall_name, a2, z2, b2, top2 in rectangles:
+                if (
+                    c.wall == wall_name
+                    and a < b2 + CLEARANCE
+                    and b > a2 - CLEARANCE
+                    and z < top2 + CLEARANCE
+                    and top > z2 - CLEARANCE
+                ):
+                    raise ValueError("cutouts overlap")
+            rectangles.append((c.wall, a, z, b, top))
+
+
+def load_config(path: str | Path) -> EnclosureConfig:
+    with Path(path).open() as stream:
+        return EnclosureConfig.model_validate(yaml.safe_load(stream))

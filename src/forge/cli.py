@@ -1,7 +1,13 @@
 import importlib
 import sys
+from pathlib import Path
 
 import click
+import yaml
+from pydantic import ValidationError
+
+from forge.enclosure import build_box, build_lid, load_config
+from forge.render import render as render_model
 
 
 @click.group()
@@ -51,3 +57,19 @@ def preview(model: str, fn: int) -> None:
     png_paths = preview_model(geometry, name=model, fn=fn, includes=includes)
     for p in png_paths:
         click.echo(p)
+
+
+@main.command()
+@click.argument("config_path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.argument("part", type=click.Choice(["box", "lid"]))
+@click.option("--fn", default=64, show_default=True, help="OpenSCAD $fn resolution")
+@click.option("--no-show", is_flag=True, help="Skip opening the viewer")
+def enclosure(config_path, part: str, fn: int, no_show: bool) -> None:
+    """Render one part from an enclosure YAML configuration."""
+    try:
+        config = load_config(config_path)
+    except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    geometry = build_box(config) if part == "box" else build_lid(config)
+    path = render_model(geometry, name=f"{config_path.stem}_{part}", fn=fn, show=not no_show)
+    click.echo(f"STL written to {path}")

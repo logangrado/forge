@@ -7,3 +7,40 @@ After cloning, install the git pre-commit hook to run ruff on staged files:
 ```
 make install-hooks
 ```
+
+## Parametric enclosure
+
+Install dependencies with `uv sync`. One YAML file describes both parts; see
+`config/air_exchanger.yaml` for a provisional example. Export separately:
+
+```
+uv run forge enclosure config/air_exchanger.yaml box --no-show
+uv run forge enclosure config/air_exchanger.yaml lid --no-show
+```
+
+The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
+Python callers can use `load_config(path)`, `EnclosureConfig`, `MountConfig`,
+`CutoutConfig`, `build_box(config)` and `build_lid(config)` from
+`forge.enclosure`. All dimensions are millimetres. The origin is the outside
+bottom-left corner; X is width, Y depth and Z height. Box height excludes the lid.
+Mount X/Y are screw axes and height is measured above the inside floor. Each
+mount has its own screw diameter, radial wall thickness, pilot allowance (screw
+minus pilot diameter), and pilot depth. The four lid bosses have shared settings;
+lid clearance allowance is added to screw diameter. The lid is printed flat at
+Z=0 with matching XY holes.
+
+Cutout walls are `FRONT` (Y=0), `BACK` (Y=depth), `LEFT` (X=0), `RIGHT`
+(X=width). X is measured from the wall's left as viewed from outside; Y is
+height above the outside bottom. Alignment places the named point of the opening
+at that anchor: `CENTER`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`, `UPPER_LEFT`,
+`UPPER_RIGHT`, `LOWER_LEFT`, or `LOWER_RIGHT`. Lists may be empty. Validation
+uses 0.01 mm placement clearance and conservatively rejects bounding-box cutout
+collisions. Bosses overlap each adjacent wall by 0.5 mm. Cutters extend by
+0.01 mm only for Boolean robustness. Minimum floor thickness applies beneath
+blind pilot holes; screw penetration must be less than pilot depth.
+
+All example dimensions and placements are provisional, with no assumed cable
+openings. Measure the boards and test print: self-tapping pilot sizing depends
+on screw, material and printer. This design does not guarantee board fit or
+mains safety. Mains applications require appropriate insulation, separation,
+material and cable retention.
