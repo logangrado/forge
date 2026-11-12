@@ -80,8 +80,8 @@ def build_box(config: EnclosureConfig):
             )
         )
         r = c.lid.fastener.boss_diameter / 2
-        left, right = (c.wall_thickness, x) if x < c.width / 2 else (x, c.width - c.wall_thickness)
-        bottom, top = (c.wall_thickness, y) if y < c.depth / 2 else (y, c.depth - c.wall_thickness)
+        left, right = sorted((c.wall_thickness if x < c.width / 2 else c.width - c.wall_thickness, x))
+        bottom, top = sorted((c.wall_thickness if y < c.depth / 2 else c.depth - c.wall_thickness, y))
         solid += translate([left, bottom, c.floor.thickness])(
             cube([right - left, top - bottom, c.height - c.floor.thickness])
         )
@@ -97,6 +97,7 @@ def build_box(config: EnclosureConfig):
                 )
             )
         )
+    solid *= _edged_block(c.width, c.depth, c.height, c.edges.size, c.edges.style)
     for x, y, m in resolved_mounts(c.components):
         solid += translate([x, y, c.floor.thickness])(_build_standoff(m))
         holes.append(

@@ -1,4 +1,4 @@
-from math import hypot
+from math import hypot, sqrt
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -9,7 +9,6 @@ Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 # Placement clearance is independent of the small Boolean overlap used in geometry.
 CLEARANCE = 0.01
-BOSS_WALL_OVERLAP = 0.5
 
 
 class MountConfig(BaseModel):
@@ -55,7 +54,7 @@ class CutoutConfig(BaseModel):
 
 
 def fastener_positions(width, depth, wall, diameter):
-    offset = wall + diameter / 2 - BOSS_WALL_OVERLAP
+    offset = diameter / 2
     return ((offset, offset), (width - offset, offset), (offset, depth - offset), (width - offset, depth - offset))
 
 
@@ -145,15 +144,19 @@ class EnclosureConfig(BaseModel):
             >= self.lid.fastener.boss_diameter
         ):
             raise ValueError("lid pilot must be positive and boss needs at least 1 mm radial material")
-        if wall < BOSS_WALL_OVERLAP or self.lid.fastener.pilot_depth > h - self.floor.min_material_below_pilot:
-            raise ValueError("lid boss wall overlap or pilot depth is invalid")
+        if self.lid.fastener.pilot_depth > h - self.floor.min_material_below_pilot:
+            raise ValueError("lid boss pilot depth is invalid")
         r = self.lid.fastener.boss_diameter / 2
         positions = fastener_positions(w, d, wall, self.lid.fastener.boss_diameter)
-        if (
-            positions[0][0] - self.lid.fastener.screw_diameter / 2 <= wall
-            or positions[0][1] - self.lid.fastener.screw_diameter / 2 <= wall
-        ):
-            raise ValueError("lid boss pilot needs interior material")
+        support_radius = self.lid.fastener.screw_diameter / 2 + 1
+        if r < support_radius or 2 * r - sqrt(2) * support_radius < self.edges.size:
+            raise ValueError("lid boss pilot needs supporting material at the outside corner")
+        bottom_z = h - self.lid.fastener.pilot_depth
+        if self.edges.size and bottom_z < self.edges.size:
+            edge = self.edges.size
+            inset = edge - sqrt(edge**2 - (edge - bottom_z) ** 2) if self.edges.style == "ROUNDED" else edge - bottom_z
+            if r - support_radius < inset:
+                raise ValueError("lid boss pilot needs supporting material at the bottom edge")
         if (
             self.edges.size
             and self.edges.size
@@ -184,8 +187,8 @@ class EnclosureConfig(BaseModel):
         for x, y, m in resolved_mounts(self.components):
             radius = m.screw_diameter / 2 + m.wall_thickness + CLEARANCE
             for bx, by in positions:
-                left, right = (wall, bx) if bx < w / 2 else (bx, w - wall)
-                bottom, top = (wall, by) if by < d / 2 else (by, d - wall)
+                left, right = sorted((wall if bx < w / 2 else w - wall, bx))
+                bottom, top = sorted((wall if by < d / 2 else d - wall, by))
                 rectangles = ((left, bottom, right, top), (left, by - r, right, by + r), (bx - r, bottom, bx + r, top))
                 for x1, y1, x2, y2 in rectangles:
                     if hypot(max(x1 - x, 0, x - x2), max(y1 - y, 0, y - y2)) < radius:

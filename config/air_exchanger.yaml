@@ -1,7 +1,7 @@
 # Provisional dimensions and positions; measure the actual boards before printing.
-width: 122
-depth: 109
-height: 30
+width: 165
+depth: 65.5
+height: 10
 wall_thickness: 3
 floor:
   thickness: 3
@@ -21,8 +21,8 @@ lid:
 components:
   - x: 13
     y: 13
-    width: 39.5
-    depth: 83
+    width: 83
+    depth: 39.5
     alignment: LOWER_LEFT
     mounts:
       - x: 2
@@ -32,7 +32,7 @@ components:
         wall_thickness: 1.5
         pilot_allowance: 0.3
         pilot_depth: 4
-      - x: 37.5
+      - x: 81
         y: 2
         screw_diameter: 2
         height: 5
@@ -40,21 +40,21 @@ components:
         pilot_allowance: 0.3
         pilot_depth: 4
       - x: 2
-        y: 81
+        y: 37.5
         screw_diameter: 2
         height: 5
         wall_thickness: 1.5
         pilot_allowance: 0.3
         pilot_depth: 4
-      - x: 37.5
-        y: 81
+      - x: 81
+        y: 37.5
         screw_diameter: 2
         height: 5
         wall_thickness: 1.5
         pilot_allowance: 0.3
         pilot_depth: 4
-  - x: 60
-    y: 36
+  - x: 103
+    y: 14.25
     width: 49
     depth: 37
     alignment: LOWER_LEFT

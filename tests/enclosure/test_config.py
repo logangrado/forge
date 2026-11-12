@@ -60,16 +60,17 @@ class TestConfiguration:
     @pytest.mark.parametrize("dimension", ["width", "depth"])
     def test_interior_cavity_requires_positive_offset_core(self, dimension):
         options = dict(
-            edge_size=2,
+            edge_size=1,
+            wall_thickness=4,
             lid_thickness=4,
-            lid_boss_diameter=2.1,
+            lid_boss_diameter=4.2,
             lid_screw_diameter=0.1,
             lid_pilot_allowance=0.05,
             lid_clearance_allowance=0,
         )
-        config(**{dimension: 8.002}, **options)
+        config(**{dimension: 10.002}, **options)
         with pytest.raises(ValidationError, match="interior"):
-            config(**{dimension: 8}, **options)
+            config(**{dimension: 10}, **options)
 
     def test_rejects_lid_hole_intruding_into_edge_treatment(self):
         with pytest.raises(ValidationError, match="clearance holes"):
@@ -87,8 +88,8 @@ class TestConfiguration:
         config(mounts=[mount])
 
     def test_rejects_mount_in_added_boss_extension(self):
-        mount = dict(x=3.5, y=10.5, screw_diameter=1, height=5, wall_thickness=0.5, pilot_allowance=0.2, pilot_depth=2)
-        with pytest.raises(ValidationError):
+        mount = dict(x=3.1, y=8.995, screw_diameter=1, height=5, wall_thickness=0.5, pilot_allowance=0.2, pilot_depth=2)
+        with pytest.raises(ValidationError, match="overlap"):
             config(mounts=[mount])
 
     def test_rejects_cutout_in_floor_edge(self):
@@ -144,7 +145,7 @@ class TestComponents:
         "x,y,cutouts,error",
         [
             (4, 40, [], "wall"),
-            (11.5, 5.5, [], "overlap"),
+            (9.5, 4.1, [], "overlap"),
             (50, 4, [dict(wall="FRONT", x=45, y=3, width=10, height=4, alignment="LOWER_LEFT")], "wall"),
         ],
     )
@@ -199,36 +200,36 @@ class TestComponents:
             if c.alignment == "LOWER_LEFT"
         ] == [
             (15, 15, 2, 5, 1.5, 0.3, 4),
-            (50.5, 15, 2, 5, 1.5, 0.3, 4),
-            (15, 94, 2, 5, 1.5, 0.3, 4),
-            (50.5, 94, 2, 5, 1.5, 0.3, 4),
-            (62, 38, 3, 5, 1.5, 0.5, 4),
-            (107, 38, 3, 5, 1.5, 0.5, 4),
-            (62, 71, 3, 5, 1.5, 0.5, 4),
-            (107, 71, 3, 5, 1.5, 0.5, 4),
+            (94, 15, 2, 5, 1.5, 0.3, 4),
+            (15, 50.5, 2, 5, 1.5, 0.3, 4),
+            (94, 50.5, 2, 5, 1.5, 0.3, 4),
+            (105, 16.25, 3, 5, 1.5, 0.5, 4),
+            (150, 16.25, 3, 5, 1.5, 0.5, 4),
+            (105, 49.25, 3, 5, 1.5, 0.5, 4),
+            (150, 49.25, 3, 5, 1.5, 0.5, 4),
         ]
 
     def test_example_mount_hole_patterns(self):
         cfg = load_config("config/air_exchanger.yaml")
         m2, m3 = cfg.components
-        assert (m2.width, m2.depth) == (39.5, 83)
+        assert (m2.width, m2.depth) == (83, 39.5)
         assert (
             max(m.x for m in m2.mounts) - min(m.x for m in m2.mounts),
             max(m.y for m in m2.mounts) - min(m.y for m in m2.mounts),
-        ) == (35.5, 79)
+        ) == (79, 35.5)
         assert (m3.width, m3.depth) == (49, 37)
         assert (
             max(m.x for m in m3.mounts) - min(m.x for m in m3.mounts),
             max(m.y for m in m3.mounts) - min(m.y for m in m3.mounts),
         ) == (45, 33)
         assert (cfg.width, cfg.depth, cfg.height, m2.y + m2.depth / 2, m3.y + m3.depth / 2) == (
-            122,
-            109,
-            30,
-            54.5,
-            54.5,
+            165,
+            65.5,
+            10,
+            32.75,
+            32.75,
         )
-        assert m3.x > m2.x + m2.width
+        assert m3.x - (m2.x + m2.width) == 7
 
 
 class TestNestedConfiguration:
@@ -298,3 +299,21 @@ class TestNestedConfiguration:
             config(mounts=[mount | {"pilot_depth": 6.01}])
         with pytest.raises(ValidationError):
             config(lid_pilot_depth=29.01)
+
+
+class TestBossSupport:
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    def test_rejects_pilot_support_removed_by_bottom_edge(self, style):
+        with pytest.raises(ValidationError, match="supporting material"):
+            config(
+                wall_thickness=2,
+                edge_style=style,
+                edge_size=1,
+                lid_boss_diameter=5,
+                lid_pilot_depth=29.9,
+                min_floor_thickness=0.1,
+            )
+
+    def test_rejects_lid_clearance_hole_on_treated_edge(self):
+        with pytest.raises(ValidationError, match="clearance holes"):
+            config(edge_size=1, lid_boss_diameter=5.2, lid_clearance_allowance=0.4)

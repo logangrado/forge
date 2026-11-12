@@ -52,7 +52,10 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
   `pilot_allowance` (subtracted from screw diameter for the boss pilot),
   `pilot_depth` (down from the rim), `clearance_allowance` (added to screw
   diameter for the lid through holes), and `boss_diameter`. Bosses extend to
-  both walls, even at zero edge size. Pilot diameter must be positive and the
+  both walls, even at zero edge size. Each axis is one boss radius from the
+  outside edges, independent of wall thickness and possibly inside a wall.
+  Corner and edge treatment must leave the pilot supported and lid holes on
+  the flat face. Pilot diameter must be positive and the
   boss must provide at least 1 mm radial material around the screw.
 - `components`: optional list of boards. Each has `x`, `y` box-coordinate
   anchor, `width`, `depth` footprint, `alignment`, and optional `mounts` list.
@@ -73,8 +76,8 @@ Alignment names for components and cutouts are `CENTER`, `TOP`, `BOTTOM`,
 `LEFT`, `RIGHT`, `UPPER_LEFT`, `UPPER_RIGHT`, `LOWER_LEFT`, and `LOWER_RIGHT`.
 The named point is placed at the anchor. Validation uses 0.01 mm placement
 clearance and conservatively rejects bounding-box cutout collisions and reserves
-space for corner and floor-edge material. Bosses overlap each adjacent wall by
-0.5 mm. Cutters extend 0.01 mm only for Boolean robustness. Choose screw lengths
+space for corner and floor-edge material. Boss axes are inset from each outer
+edge by the boss radius. Cutters extend 0.01 mm only for Boolean robustness. Choose screw lengths
 so penetration into each blind pilot is less than its depth; screws must not
 bottom out.
 
