@@ -1,6 +1,5 @@
 # Provisional dimensions and positions; measure the actual boards before printing.
-width: 165
-depth: 65.5
+padding: 12
 height: 10
 wall_thickness: 3
 floor:
@@ -19,8 +18,8 @@ lid:
     boss_diameter: 8
 # Board footprints and edge offsets are provisional, not measured.
 components:
-  - x: 13
-    y: 13
+  - x: 15
+    y: 15
     width: 83
     depth: 39.5
     alignment: LOWER_LEFT
@@ -53,8 +52,8 @@ components:
         wall_thickness: 1.5
         pilot_allowance: 0.3
         pilot_depth: 4
-  - x: 103
-    y: 14.25
+  - x: 109
+    y: 16.25
     width: 49
     depth: 37
     alignment: LOWER_LEFT

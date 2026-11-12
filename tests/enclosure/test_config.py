@@ -110,7 +110,7 @@ class TestConfiguration:
             mounts=[dict(x=50, y=40, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)]
         )
         if mutation == "field":
-            cfg.width = -1
+            cfg.padding = -1
         elif mutation == "nested":
             cfg.components[0].mounts[0].pilot_allowance = 3
         else:
@@ -151,7 +151,7 @@ class TestComponents:
     )
     def test_translated_mount_rejects_wall_boss_and_cutout_intrusions(self, x, y, cutouts, error):
         mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
-        component = dict(x=x + 8, y=y + 2, width=20, depth=10, alignment="CENTER", mounts=[mount])
+        component = dict(x=x + 8, y=y + 4, width=20, depth=10, alignment="CENTER", mounts=[mount | {"y": 1}])
         with pytest.raises(ValidationError, match=error):
             config(components=[component], cutouts=cutouts)
 
@@ -165,7 +165,7 @@ class TestComponents:
     )
     def test_translated_mount_accepts_clear_wall_boss_and_cutout(self, x, y, cutouts):
         mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
-        component = dict(x=x + 8, y=y + 2, width=20, depth=10, alignment="CENTER", mounts=[mount])
+        component = dict(x=x + 8, y=y + 4, width=20, depth=10, alignment="CENTER", mounts=[mount | {"y": 1}])
         config(components=[component], cutouts=cutouts)
 
     def test_fixture_rejects_mounts_and_components_together(self):
@@ -183,7 +183,7 @@ class TestComponents:
             config().model_validate(config().model_dump() | {"mounts": []})
 
     @pytest.mark.parametrize("part", [build_box, build_lid])
-    @pytest.mark.parametrize("field,value", [("width", 0), ("alignment", "center"), ("x", 1)])
+    @pytest.mark.parametrize("field,value", [("width", 0), ("alignment", "center"), ("x", float("nan"))])
     def test_build_revalidates_component_mutations(self, part, field, value):
         mount = dict(x=2, y=3, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=2)
         cfg = config(components=[dict(x=40, y=40, width=20, depth=10, alignment="LOWER_LEFT", mounts=[mount])])
@@ -199,14 +199,14 @@ class TestComponents:
             for m in c.mounts
             if c.alignment == "LOWER_LEFT"
         ] == [
-            (15, 15, 2, 5, 1.5, 0.3, 4),
-            (94, 15, 2, 5, 1.5, 0.3, 4),
-            (15, 50.5, 2, 5, 1.5, 0.3, 4),
-            (94, 50.5, 2, 5, 1.5, 0.3, 4),
-            (105, 16.25, 3, 5, 1.5, 0.5, 4),
-            (150, 16.25, 3, 5, 1.5, 0.5, 4),
-            (105, 49.25, 3, 5, 1.5, 0.5, 4),
-            (150, 49.25, 3, 5, 1.5, 0.5, 4),
+            (17, 17, 2, 5, 1.5, 0.3, 4),
+            (96, 17, 2, 5, 1.5, 0.3, 4),
+            (17, 52.5, 2, 5, 1.5, 0.3, 4),
+            (96, 52.5, 2, 5, 1.5, 0.3, 4),
+            (111, 18.25, 3, 5, 1.5, 0.5, 4),
+            (156, 18.25, 3, 5, 1.5, 0.5, 4),
+            (111, 51.25, 3, 5, 1.5, 0.5, 4),
+            (156, 51.25, 3, 5, 1.5, 0.5, 4),
         ]
 
     def test_example_mount_hole_patterns(self):
@@ -223,13 +223,15 @@ class TestComponents:
             max(m.y for m in m3.mounts) - min(m.y for m in m3.mounts),
         ) == (45, 33)
         assert (cfg.width, cfg.depth, cfg.height, m2.y + m2.depth / 2, m3.y + m3.depth / 2) == (
-            165,
-            65.5,
+            173,
+            69.5,
             10,
-            32.75,
-            32.75,
+            34.75,
+            34.75,
         )
-        assert m3.x - (m2.x + m2.width) == 7
+        assert (m2.x, m2.y, m3.x - (m2.x + m2.width)) == (15, 15, 11)
+        assert cfg.depth - (m2.y + m2.depth) == 15
+        assert cfg.width - (m3.x + m3.width) == 15
 
 
 class TestNestedConfiguration:
@@ -237,8 +239,8 @@ class TestNestedConfiguration:
         from forge.enclosure import EdgeConfig, EnclosureConfig, FloorConfig, LidConfig, LidFastenerConfig
 
         cfg = EnclosureConfig(
-            width=100,
-            depth=80,
+            padding=0,
+            components=[dict(x=0, y=0, width=96, depth=76, alignment="LOWER_LEFT")],
             height=30,
             wall_thickness=2,
             floor=FloorConfig(thickness=2, min_material_below_pilot=1),
@@ -317,3 +319,38 @@ class TestBossSupport:
     def test_rejects_lid_clearance_hole_on_treated_edge(self):
         with pytest.raises(ValidationError, match="clearance holes"):
             config(edge_size=1, lid_boss_diameter=5.2, lid_clearance_allowance=0.4)
+
+
+class TestLayoutValidation:
+    def test_large_anchor_preserves_single_footprint_dimensions(self):
+        cfg = load_config("config/air_exchanger.yaml")
+        component = dict(x=0, y=0, width=20, depth=10, alignment="CENTER")
+        origin = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
+        shifted = type(cfg).model_validate(cfg.model_dump() | {"components": [component | {"x": 1e20, "y": 1e20}]})
+        assert (shifted.width, shifted.depth) == (origin.width, origin.depth)
+
+    @pytest.mark.parametrize(
+        "components,padding",
+        [
+            (
+                [
+                    dict(x=-1e308, y=0, width=20, depth=10, alignment="CENTER"),
+                    dict(x=1e308, y=0, width=20, depth=10, alignment="CENTER"),
+                ],
+                0,
+            ),
+            ([dict(x=0, y=0, width=1.7e308, depth=1.7e308, rotation=45, alignment="CENTER")], 0),
+            ([dict(x=0, y=0, width=20, depth=10, alignment="CENTER")], 1e308),
+        ],
+    )
+    def test_overflowed_layout_is_rejected(self, components, padding):
+        cfg = load_config("config/air_exchanger.yaml")
+        with pytest.raises(ValidationError, match="finite"):
+            type(cfg).model_validate(cfg.model_dump() | {"components": components, "padding": padding})
+
+    @pytest.mark.parametrize("part", [build_box, build_lid])
+    def test_invalid_mutated_layout_is_rejected_by_builders(self, part):
+        cfg = load_config("config/air_exchanger.yaml")
+        cfg.components[0].rotation = float("inf")
+        with pytest.raises(ValidationError):
+            part(cfg)

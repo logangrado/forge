@@ -33,10 +33,11 @@ Old flat configuration fields are rejected.
 ### Configuration
 
 All lengths are finite millimetres. Dimensions and thicknesses are positive;
-coordinates, allowances and edge size are non-negative. The box origin is its
+mount and cutout coordinates, allowances, padding and edge size are non-negative; layout coordinates may be negative. The box origin is its
 outside bottom-left corner; X runs across width, Y across depth, Z upward.
 
-- `width`, `depth`, `height`: exterior box dimensions; height excludes the lid.
+- `height`: exterior box height, excluding the lid. Exterior width and depth are computed from the union of component footprints plus twice the padding and wall thickness. Legacy top-level `width` and `depth` are rejected.
+- `padding`: uniform non-negative clearance from the footprint union to the inside walls.
 - `wall_thickness`: thickness of the box walls.
 - `floor.thickness`: floor thickness. `floor.min_material_below_pilot`: minimum
   remaining material above the outside bottom beneath both board-mount and box
@@ -57,11 +58,14 @@ outside bottom-left corner; X runs across width, Y across depth, Z upward.
   Corner and edge treatment must leave the pilot supported and lid holes on
   the flat face. Pilot diameter must be positive and the
   boss must provide at least 1 mm radial material around the screw.
-- `components`: optional list of boards. Each has `x`, `y` box-coordinate
-  anchor, `width`, `depth` footprint, `alignment`, and optional `mounts` list.
-  Alignment places the named footprint point at the anchor, with upper toward
-  increasing Y. Footprints only determine alignment: board fit and collisions
-  are not validated, and rotation is not supported.
+- `components`: non-empty list of boards. Each has layout-coordinate `x`, `y`,
+  physical `width`, `depth`, `alignment`, optional `rotation` in degrees (default
+  zero), and optional `mounts`. Positive rotation is counterclockwise about the
+  local origin. The rotated corners are normalized to their axis-aligned bounding
+  rectangle; alignment places its named point at the layout anchor. The whole
+  layout is translated so its minimum X and Y are at wall thickness plus padding.
+  Mounts follow the same rotation and translation. Board fit and component
+  collisions are not validated; standoff and boss collisions are validated.
 - Each mount has `x`, `y` screw-axis coordinates local to the board lower-left;
   `height` from inside floor to standoff top; `screw_diameter`; radial
   `wall_thickness` around the screw; `pilot_allowance` subtracted from screw

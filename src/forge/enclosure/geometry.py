@@ -98,7 +98,7 @@ def build_box(config: EnclosureConfig):
             )
         )
     solid *= _edged_block(c.width, c.depth, c.height, c.edges.size, c.edges.style)
-    for x, y, m in resolved_mounts(c.components):
+    for x, y, m in resolved_mounts(c):
         solid += translate([x, y, c.floor.thickness])(_build_standoff(m))
         holes.append(
             translate([x, y, c.floor.thickness + m.height - m.pilot_depth])(

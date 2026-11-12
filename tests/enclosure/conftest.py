@@ -20,7 +20,16 @@ def config(**changes):
         if "components" in changes:
             raise ValueError("cannot supply both mounts and components")
         mounts = changes.pop("mounts")
-        changes["components"] = [dict(x=0, y=0, width=1, depth=1, alignment="LOWER_LEFT", mounts=mounts)]
+        changes["components"] = [
+            dict(
+                x=2,
+                y=2,
+                width=1,
+                depth=1,
+                alignment="LOWER_LEFT",
+                mounts=[m | {"x": m["x"] - 2, "y": m["y"] - 2} for m in mounts],
+            )
+        ]
     values.update(changes)
     floor = {"thickness": values.pop("floor_thickness"), "min_material_below_pilot": values.pop("min_floor_thickness")}
     edges = {"style": values.pop("edge_style", "ROUNDED"), "size": values.pop("edge_size", 0)}
@@ -29,4 +38,9 @@ def config(**changes):
         for key in ("screw_diameter", "pilot_allowance", "pilot_depth", "clearance_allowance", "boss_diameter")
     }
     lid = {"thickness": values.pop("lid_thickness"), "fastener": fastener}
-    return EnclosureConfig(**values, floor=floor, edges=edges, lid=lid)
+    width, depth = values.pop("width"), values.pop("depth")
+    wall = values["wall_thickness"]
+    components = values.pop("components", [])
+    components = [c | {"x": c["x"] - wall, "y": c["y"] - wall} for c in components]
+    components.append(dict(x=0, y=0, width=width - 2 * wall, depth=depth - 2 * wall, alignment="LOWER_LEFT"))
+    return EnclosureConfig(**values, padding=0, components=components, floor=floor, edges=edges, lid=lid)

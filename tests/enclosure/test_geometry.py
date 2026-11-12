@@ -4,7 +4,7 @@ import subprocess
 import pytest
 from solid2 import cube, intersection, scad_render, translate
 
-from forge.enclosure import build_box, build_lid
+from forge.enclosure import build_box, build_lid, load_config
 
 from .conftest import config
 
@@ -324,3 +324,75 @@ class TestPhysicalGeometryReferences:
             probe = intersection()(geometry, translate([x, y, 29])(cube([0.1] * 3)))
             result, _ = render_stl(tmp_path, probe, fn=16)
             assert result.returncode == 0, result.stderr
+
+
+class TestRenderedLayout:
+    @pytest.mark.parametrize(
+        "rotation,x,y", [(0, 20, 22), (90, 23, 20), (-90, 22, 30), (45, 15 + 8 / math.sqrt(2), 15 + 12 / math.sqrt(2))]
+    )
+    def test_rotated_mount_and_pilot_share_transformed_position(self, tmp_path, rotation, x, y):
+        cfg = load_config("config/air_exchanger.yaml")
+        component = dict(
+            x=-50,
+            y=-50,
+            width=20,
+            depth=15,
+            rotation=rotation,
+            alignment="LOWER_LEFT",
+            mounts=[dict(x=5, y=7, screw_diameter=2, height=5, wall_thickness=1.5, pilot_allowance=0.3, pilot_depth=4)],
+        )
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
+        geometry = build_box(cfg)
+        for dx, occupied in [(0, False), (1.5, True)]:
+            probe = intersection()(geometry, translate([x + dx - 0.025, y - 0.025, 6])(cube([0.05, 0.05, 0.1])))
+            result, output = render_stl(tmp_path, probe, fn=32)
+            assert (result.returncode == 0 and output.exists()) == occupied, result.stderr
+            if not occupied:
+                assert "empty" in result.stderr.lower()
+
+    def test_multi_component_rotated_aligned_mount_is_rendered(self, tmp_path):
+        cfg = load_config("config/air_exchanger.yaml")
+        mount = dict(x=5, y=7, screw_diameter=2, height=5, wall_thickness=1.5, pilot_allowance=0.3, pilot_depth=4)
+        components = [
+            dict(x=0, y=0, width=10, depth=10, alignment="LOWER_LEFT"),
+            dict(x=50, y=50, width=20, depth=15, rotation=30, alignment="UPPER_RIGHT", mounts=[mount]),
+        ]
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components})
+        # Upper-right anchor minus the rotated AABB size, plus the rotated local mount.
+        x = 15 + 50 - 20 * math.cos(math.pi / 6) + 5 * math.cos(math.pi / 6) - 7 * math.sin(math.pi / 6)
+        y = (
+            15
+            + 50
+            - (20 * math.sin(math.pi / 6) + 15 * math.cos(math.pi / 6))
+            + 5 * math.sin(math.pi / 6)
+            + 7 * math.cos(math.pi / 6)
+        )
+        for dx, occupied in [(0, False), (1.5, True)]:
+            probe = intersection()(build_box(cfg), translate([x + dx - 0.025, y - 0.025, 6])(cube([0.05, 0.05, 0.1])))
+            result, output = render_stl(tmp_path, probe, fn=32)
+            assert (result.returncode == 0 and output.exists()) == occupied, result.stderr
+            if not occupied:
+                assert "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize("part", [build_box, build_lid])
+    @pytest.mark.parametrize("change", ["rotation", "position", "padding"])
+    def test_mutated_layout_changes_rendered_dimensions(self, tmp_path, part, change):
+        cfg = load_config("config/air_exchanger.yaml")
+        components = [
+            dict(x=0, y=0, width=20, depth=10, alignment="LOWER_LEFT"),
+            dict(x=40, y=30, width=20, depth=10, alignment="LOWER_LEFT"),
+        ]
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components})
+        before = (cfg.width, cfg.depth)
+        if change == "rotation":
+            cfg.components[1].rotation = 45
+        elif change == "position":
+            cfg.components[1].x += 10
+        else:
+            cfg.padding += 5
+        after = (cfg.width, cfg.depth)
+        assert after != before
+        result, output = render_stl(tmp_path, part(cfg), fn=16)
+        assert result.returncode == 0, result.stderr
+        vertices = stl_vertices(output)
+        assert (max(v[0] for v in vertices), max(v[1] for v in vertices)) == pytest.approx(after, abs=0.001)
