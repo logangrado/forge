@@ -21,4 +21,12 @@ def config(**changes):
             raise ValueError("cannot supply both mounts and components")
         mounts = changes.pop("mounts")
         changes["components"] = [dict(x=0, y=0, width=1, depth=1, alignment="LOWER_LEFT", mounts=mounts)]
-    return EnclosureConfig(**(values | changes))
+    values.update(changes)
+    floor = {"thickness": values.pop("floor_thickness"), "min_material_below_pilot": values.pop("min_floor_thickness")}
+    edges = {"style": values.pop("edge_style", "ROUNDED"), "size": values.pop("edge_size", 0)}
+    fastener = {
+        key: values.pop("lid_" + key)
+        for key in ("screw_diameter", "pilot_allowance", "pilot_depth", "clearance_allowance", "boss_diameter")
+    }
+    lid = {"thickness": values.pop("lid_thickness"), "fastener": fastener}
+    return EnclosureConfig(**values, floor=floor, edges=edges, lid=lid)

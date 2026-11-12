@@ -1,5 +1,7 @@
 # Parametric enclosure implementation plan
 
+> Historical design plan: the current configuration schema and behavior are documented in `README.md` and `src/forge/enclosure/config.py`. Subsequent iterations added components, edge treatment and nested floor, edges and lid configuration.
+
 ## Existing project
 
 Forge builds OpenSCAD geometry in Python with SolidPython2. Model modules expose a no-argument `build()` for `forge render MODEL` and `forge preview MODEL`; the renderer exports one geometry object as SCAD and STL. Pydantic and pytest are already project dependencies. YAML parsing requires a new dependency.

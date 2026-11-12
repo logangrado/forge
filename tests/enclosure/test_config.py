@@ -8,11 +8,11 @@ from .conftest import config
 
 class TestConfiguration:
     def test_edge_style_defaults_to_rounded(self):
-        assert config().edge_style == "ROUNDED"
+        assert config().edges.style == "ROUNDED"
 
     @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
     def test_zero_edge_size_is_valid(self, style):
-        assert config(edge_style=style, edge_size=0).edge_size == 0
+        assert config(edge_style=style, edge_size=0).edges.size == 0
 
     @pytest.mark.parametrize("changes", [{"edge_style": "SQUARE"}, {"edge_size": -1}, {"edge_size": float("nan")}])
     def test_rejects_invalid_edge_parameters(self, changes):
@@ -51,10 +51,10 @@ class TestConfiguration:
             config(edge_size=size)
 
     def test_accepts_edge_size_equal_to_half_lid_thickness(self):
-        assert config(edge_size=1).edge_size == 1
+        assert config(edge_size=1).edges.size == 1
 
     def test_rejects_edge_size_above_half_lid_thickness(self):
-        with pytest.raises(ValidationError, match="edge_size"):
+        with pytest.raises(ValidationError, match="edges.size"):
             config(edge_size=1.001)
 
     @pytest.mark.parametrize("dimension", ["width", "depth"])
@@ -100,6 +100,7 @@ class TestConfiguration:
         cfg = load_config("config/air_exchanger.yaml")
         assert sum(len(c.mounts) for c in cfg.components) == 8
         assert cfg.cutouts == []
+        assert (cfg.wall_thickness, cfg.floor.thickness, cfg.lid.thickness, cfg.edges.size) == (3, 3, 4, 2)
 
     @pytest.mark.parametrize("part", [build_box, build_lid])
     @pytest.mark.parametrize("mutation", ["field", "nested", "list"])
@@ -206,3 +207,72 @@ class TestComponents:
             (70, 75, 3, 5, 1.5, 0.5, 4),
             (103, 75, 3, 5, 1.5, 0.5, 4),
         ]
+
+
+class TestNestedConfiguration:
+    def test_nested_models_and_defaults(self):
+        from forge.enclosure import EdgeConfig, EnclosureConfig, FloorConfig, LidConfig, LidFastenerConfig
+
+        cfg = EnclosureConfig(
+            width=100,
+            depth=80,
+            height=30,
+            wall_thickness=2,
+            floor=FloorConfig(thickness=2, min_material_below_pilot=1),
+            edges=EdgeConfig(),
+            lid=LidConfig(
+                thickness=2,
+                fastener=LidFastenerConfig(
+                    screw_diameter=3, pilot_allowance=0.5, pilot_depth=8, clearance_allowance=0.3, boss_diameter=8
+                ),
+            ),
+        )
+        assert cfg.edges.model_dump() == {"style": "ROUNDED", "size": 0}
+
+    @pytest.mark.parametrize(
+        "section,field,value,location",
+        [
+            ("floor", "thickness", -1, ("floor", "thickness")),
+            ("edges", "style", "SQUARE", ("edges", "style")),
+            ("lid", "thickness", -1, ("lid", "thickness")),
+            ("fastener", "clearance_allowance", -1, ("lid", "fastener", "clearance_allowance")),
+        ],
+    )
+    def test_construction_rejects_mutated_nested_instances(self, section, field, value, location):
+        from forge.enclosure import EnclosureConfig
+
+        cfg = config()
+        target = cfg.lid.fastener if section == "fastener" else getattr(cfg, section)
+        setattr(target, field, value)
+        values = cfg.model_dump() | {"floor": cfg.floor, "edges": cfg.edges, "lid": cfg.lid}
+        with pytest.raises(ValidationError) as exc:
+            EnclosureConfig(**values)
+        assert [error["loc"] for error in exc.value.errors()] == [location]
+
+    def test_rejects_flat_fields_and_unknown_nested_fields(self):
+        cfg = config().model_dump()
+        with pytest.raises(ValidationError):
+            type(config()).model_validate(cfg | {"floor_thickness": 2})
+        cfg["floor"]["unexpected"] = 1
+        with pytest.raises(ValidationError):
+            type(config()).model_validate(cfg)
+
+    @pytest.mark.parametrize("part", [build_box, build_lid])
+    @pytest.mark.parametrize(
+        "section,field,value",
+        [("floor", "min_material_below_pilot", 3), ("edges", "size", -1), ("fastener", "pilot_allowance", 3)],
+    )
+    def test_revalidates_nested_mutation(self, part, section, field, value):
+        cfg = config()
+        target = cfg.lid.fastener if section == "fastener" else getattr(cfg, section)
+        setattr(target, field, value)
+        with pytest.raises(ValidationError):
+            part(cfg)
+
+    def test_floor_minimum_limits_both_pilot_types(self):
+        mount = dict(x=50, y=40, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=6)
+        config(mounts=[mount], min_floor_thickness=1, lid_pilot_depth=29)
+        with pytest.raises(ValidationError):
+            config(mounts=[mount | {"pilot_depth": 6.01}])
+        with pytest.raises(ValidationError):
+            config(lid_pilot_depth=29.01)

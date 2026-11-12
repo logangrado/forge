@@ -2,17 +2,21 @@
 width: 120
 depth: 110
 height: 30
-wall_thickness: 2
-floor_thickness: 2
-lid_thickness: 2
-edge_style: ROUNDED
-edge_size: 1
-lid_screw_diameter: 3
-lid_pilot_allowance: 0.5
-lid_clearance_allowance: 0.3
-lid_boss_diameter: 8
-lid_pilot_depth: 8
-min_floor_thickness: 1
+wall_thickness: 3
+floor:
+  thickness: 3
+  min_material_below_pilot: 1
+edges:
+  style: ROUNDED
+  size: 2
+lid:
+  thickness: 4
+  fastener:
+    screw_diameter: 3
+    pilot_allowance: 0.5
+    pilot_depth: 8
+    clearance_allowance: 0.3
+    boss_diameter: 8
 # Board footprints and edge offsets are provisional, not measured.
 components:
   - x: 13
@@ -21,18 +25,66 @@ components:
     depth: 83
     alignment: LOWER_LEFT
     mounts:
-      - {x: 2, y: 2, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
-      - {x: 37.5, y: 2, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
-      - {x: 2, y: 81, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
-      - {x: 37.5, y: 81, screw_diameter: 2, height: 5, wall_thickness: 1.5, pilot_allowance: 0.3, pilot_depth: 4}
+      - x: 2
+        y: 2
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 4
+      - x: 37.5
+        y: 2
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 4
+      - x: 2
+        y: 81
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 4
+      - x: 37.5
+        y: 81
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 4
   - x: 68
     y: 28
     width: 37
     depth: 49
     alignment: LOWER_LEFT
     mounts:
-      - {x: 2, y: 2, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
-      - {x: 35, y: 2, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
-      - {x: 2, y: 47, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
-      - {x: 35, y: 47, screw_diameter: 3, height: 5, wall_thickness: 1.5, pilot_allowance: 0.5, pilot_depth: 4}
+      - x: 2
+        y: 2
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 4
+      - x: 35
+        y: 2
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 4
+      - x: 2
+        y: 47
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 4
+      - x: 35
+        y: 47
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 4
 cutouts: []

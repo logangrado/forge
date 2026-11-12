@@ -25,38 +25,58 @@ uv run forge enclosure config/air_exchanger.yaml lid --no-show
 Pass `--out-dir DIR` to write the SCAD and STL files elsewhere (nested directories are created; the default is `build/<config-stem>_<part>` under the project root).
 
 The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
-Python callers can use `load_config(path)`, `EnclosureConfig`, `ComponentConfig`, `MountConfig`,
-`CutoutConfig`, `build_box(config)` and `build_lid(config)` from
-`forge.enclosure`. All dimensions are millimetres. The origin is the outside
-bottom-left corner; X is width, Y depth and Z height. Box height excludes the lid.
-Each component describes a board footprint with width and depth, an X/Y box anchor
-and an alignment (the same uppercase names used for cutouts). The named point on
-the footprint is placed at the anchor, with upper toward increasing Y. Mount X/Y
-are screw axes local to the board lower-left; height is measured above the inside
-floor. Width and depth only determine alignment: board fit and board collisions
-are not validated, and rotation is not supported. Top-level mounts are not
-supported. Each
-mount has its own screw diameter, radial wall thickness, pilot allowance (screw
-minus pilot diameter), and pilot depth. The four lid bosses have shared settings;
-lid clearance allowance is added to screw diameter. The lid is printed flat at
-Z=0 with matching XY holes. `edge_style` is `ROUNDED` (default) or
-`CHAMFERED`; `edge_size` defaults to 0 (square) and may not exceed wall,
-floor thickness or half the lid thickness, and must be strictly less than half
-the interior width and depth. Lid clearance holes must remain on the flat face.
-Both parts share the same maximum exterior footprint; box bottom and interior
-edges and both lid perimeter edges are treated, with central mating surfaces flat.
-Bosses extend to both walls even at size zero. Placement validation conservatively
-reserves space for the added corner and floor-edge material.
+Python callers can use `load_config(path)`, `EnclosureConfig`, `FloorConfig`,
+`EdgeConfig`, `LidConfig`, `LidFastenerConfig`, `ComponentConfig`, `MountConfig`,
+`CutoutConfig`, `build_box(config)` and `build_lid(config)` from `forge.enclosure`.
+Old flat configuration fields are rejected.
 
-Cutout walls are `FRONT` (Y=0), `BACK` (Y=depth), `LEFT` (X=0), `RIGHT`
-(X=width). X is measured from the wall's left as viewed from outside; Y is
-height above the outside bottom. Alignment places the named point of the opening
-at that anchor: `CENTER`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT`, `UPPER_LEFT`,
-`UPPER_RIGHT`, `LOWER_LEFT`, or `LOWER_RIGHT`. Lists may be empty. Validation
-uses 0.01 mm placement clearance and conservatively rejects bounding-box cutout
-collisions. Bosses overlap each adjacent wall by 0.5 mm. Cutters extend by
-0.01 mm only for Boolean robustness. Minimum floor thickness applies beneath
-blind pilot holes; screw penetration must be less than pilot depth.
+### Configuration
+
+All lengths are finite millimetres. Dimensions and thicknesses are positive;
+coordinates, allowances and edge size are non-negative. The box origin is its
+outside bottom-left corner; X runs across width, Y across depth, Z upward.
+
+- `width`, `depth`, `height`: exterior box dimensions; height excludes the lid.
+- `wall_thickness`: thickness of the box walls.
+- `floor.thickness`: floor thickness. `floor.min_material_below_pilot`: minimum
+  remaining material above the outside bottom beneath both board-mount and box
+  lid-boss blind pilots, not the lid's through clearance holes.
+- `edges.style`: `ROUNDED` (default) or `CHAMFERED`; `edges.size`: radius or
+  chamfer size, default 0 (square). Size cannot exceed wall or floor thickness
+  or half lid thickness, and must be strictly less than half the interior width
+  and depth. Lid clearance holes must remain on the flat face. Both parts share
+  the maximum exterior footprint; box bottom and interior edges and both lid
+  perimeter edges are treated, with central mating surfaces flat.
+- `lid.thickness`: thickness of the separate lid, printed flat at Z=0.
+  `lid.fastener` defines the four shared corner screws: `screw_diameter`,
+  `pilot_allowance` (subtracted from screw diameter for the boss pilot),
+  `pilot_depth` (down from the rim), `clearance_allowance` (added to screw
+  diameter for the lid through holes), and `boss_diameter`. Bosses extend to
+  both walls, even at zero edge size. Pilot diameter must be positive and the
+  boss must provide at least 1 mm radial material around the screw.
+- `components`: optional list of boards. Each has `x`, `y` box-coordinate
+  anchor, `width`, `depth` footprint, `alignment`, and optional `mounts` list.
+  Alignment places the named footprint point at the anchor, with upper toward
+  increasing Y. Footprints only determine alignment: board fit and collisions
+  are not validated, and rotation is not supported.
+- Each mount has `x`, `y` screw-axis coordinates local to the board lower-left;
+  `height` from inside floor to standoff top; `screw_diameter`; radial
+  `wall_thickness` around the screw; `pilot_allowance` subtracted from screw
+  diameter; and `pilot_depth` down from the standoff top. Pilots may extend into
+  the floor while leaving the specified minimum. Top-level mounts are rejected.
+- `cutouts`: optional list; each has `wall`, `x`, `y`, `width`, `height`, and
+  `alignment`. Walls are `FRONT` (Y=0), `BACK` (Y=depth), `LEFT` (X=0),
+  `RIGHT` (X=width). Cutout X is horizontal from the wall's left as viewed from
+  outside; Y is height above the outside bottom.
+
+Alignment names for components and cutouts are `CENTER`, `TOP`, `BOTTOM`,
+`LEFT`, `RIGHT`, `UPPER_LEFT`, `UPPER_RIGHT`, `LOWER_LEFT`, and `LOWER_RIGHT`.
+The named point is placed at the anchor. Validation uses 0.01 mm placement
+clearance and conservatively rejects bounding-box cutout collisions and reserves
+space for corner and floor-edge material. Bosses overlap each adjacent wall by
+0.5 mm. Cutters extend 0.01 mm only for Boolean robustness. Choose screw lengths
+so penetration into each blind pilot is less than its depth; screws must not
+bottom out.
 
 All example dimensions and placements are provisional, with no assumed cable
 openings. Measure the boards and test print: self-tapping pilot sizing depends

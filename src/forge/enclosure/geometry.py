@@ -68,36 +68,39 @@ def _build_lid_clearance_hole(diameter, thickness):
 
 def build_box(config: EnclosureConfig):
     c = EnclosureConfig.model_validate(config.model_dump())
-    solid = _build_shell(c.width, c.depth, c.height, c.wall_thickness, c.floor_thickness, c.edge_size, c.edge_style)
+    solid = _build_shell(c.width, c.depth, c.height, c.wall_thickness, c.floor.thickness, c.edges.size, c.edges.style)
     holes = []
-    for x, y in fastener_positions(c.width, c.depth, c.wall_thickness, c.lid_boss_diameter):
-        solid += translate([x, y, c.floor_thickness])(
+    for x, y in fastener_positions(c.width, c.depth, c.wall_thickness, c.lid.fastener.boss_diameter):
+        solid += translate([x, y, c.floor.thickness])(
             _build_lid_boss(
-                c.lid_boss_diameter,
-                c.height - c.floor_thickness,
-                c.lid_screw_diameter - c.lid_pilot_allowance,
-                c.lid_pilot_depth,
+                c.lid.fastener.boss_diameter,
+                c.height - c.floor.thickness,
+                c.lid.fastener.screw_diameter - c.lid.fastener.pilot_allowance,
+                c.lid.fastener.pilot_depth,
             )
         )
-        r = c.lid_boss_diameter / 2
+        r = c.lid.fastener.boss_diameter / 2
         left, right = (c.wall_thickness, x) if x < c.width / 2 else (x, c.width - c.wall_thickness)
         bottom, top = (c.wall_thickness, y) if y < c.depth / 2 else (y, c.depth - c.wall_thickness)
-        solid += translate([left, bottom, c.floor_thickness])(
-            cube([right - left, top - bottom, c.height - c.floor_thickness])
+        solid += translate([left, bottom, c.floor.thickness])(
+            cube([right - left, top - bottom, c.height - c.floor.thickness])
         )
-        solid += translate([left, y - r, c.floor_thickness])(cube([right - left, 2 * r, c.height - c.floor_thickness]))
-        solid += translate([x - r, bottom, c.floor_thickness])(
-            cube([2 * r, top - bottom, c.height - c.floor_thickness])
+        solid += translate([left, y - r, c.floor.thickness])(cube([right - left, 2 * r, c.height - c.floor.thickness]))
+        solid += translate([x - r, bottom, c.floor.thickness])(
+            cube([2 * r, top - bottom, c.height - c.floor.thickness])
         )
         holes.append(
-            translate([x, y, c.height - c.lid_pilot_depth])(
-                cylinder(d=c.lid_screw_diameter - c.lid_pilot_allowance, h=c.lid_pilot_depth + EPSILON)
+            translate([x, y, c.height - c.lid.fastener.pilot_depth])(
+                cylinder(
+                    d=c.lid.fastener.screw_diameter - c.lid.fastener.pilot_allowance,
+                    h=c.lid.fastener.pilot_depth + EPSILON,
+                )
             )
         )
     for x, y, m in resolved_mounts(c.components):
-        solid += translate([x, y, c.floor_thickness])(_build_standoff(m))
+        solid += translate([x, y, c.floor.thickness])(_build_standoff(m))
         holes.append(
-            translate([x, y, c.floor_thickness + m.height - m.pilot_depth])(
+            translate([x, y, c.floor.thickness + m.height - m.pilot_depth])(
                 cylinder(d=m.screw_diameter - m.pilot_allowance, h=m.pilot_depth + EPSILON)
             )
         )
@@ -117,10 +120,14 @@ def build_box(config: EnclosureConfig):
 
 def build_lid(config: EnclosureConfig):
     config = EnclosureConfig.model_validate(config.model_dump())
-    solid = _edged_block(config.width, config.depth, config.lid_thickness, config.edge_size, config.edge_style)
-    solid *= translate([0, config.depth, config.lid_thickness])(rotate([180, 0, 0])(solid))
-    for x, y in fastener_positions(config.width, config.depth, config.wall_thickness, config.lid_boss_diameter):
+    solid = _edged_block(config.width, config.depth, config.lid.thickness, config.edges.size, config.edges.style)
+    solid *= translate([0, config.depth, config.lid.thickness])(rotate([180, 0, 0])(solid))
+    for x, y in fastener_positions(
+        config.width, config.depth, config.wall_thickness, config.lid.fastener.boss_diameter
+    ):
         solid -= translate([x, y, 0])(
-            _build_lid_clearance_hole(config.lid_screw_diameter + config.lid_clearance_allowance, config.lid_thickness)
+            _build_lid_clearance_hole(
+                config.lid.fastener.screw_diameter + config.lid.fastener.clearance_allowance, config.lid.thickness
+            )
         )
     return solid
