@@ -2,6 +2,10 @@
 
 ## Development setup
 
+Install OpenSCAD and ensure `openscad` is on `PATH`; it is required to run the
+geometry and export tests. Install Python dependencies with `uv sync`, then run
+`uv run pytest`.
+
 After cloning, install the git pre-commit hook to run ruff on staged files:
 
 ```

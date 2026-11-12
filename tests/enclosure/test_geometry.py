@@ -1,0 +1,160 @@
+import math
+import subprocess
+
+import pytest
+from solid2 import cube, intersection, scad_render, translate
+
+from forge.enclosure import build_box, build_lid
+
+from .conftest import config
+
+
+def render_stl(tmp_path, geometry, *, fn=64):
+    source, output = tmp_path / "part.scad", tmp_path / "part.stl"
+    output.unlink(missing_ok=True)
+    source.write_text(f"$fn={fn};\n" + scad_render(geometry))
+    result = subprocess.run(
+        ["openscad", "--export-format", "asciistl", "-o", str(output), str(source)], capture_output=True, text=True
+    )
+    return result, output
+
+
+def stl_vertices(output):
+    return [
+        tuple(map(float, line.split()[1:]))
+        for line in output.read_text().splitlines()
+        if line.strip().startswith("vertex ")
+    ]
+
+
+def mesh_volume(vertices):
+    volume = 0.0
+    for i in range(0, len(vertices), 3):
+        a, b, c = vertices[i : i + 3]
+        volume += (
+            a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+        ) / 6
+    return abs(volume)
+
+
+class TestRenderedGeometry:
+    @pytest.mark.parametrize("wall", ["FRONT", "BACK", "LEFT", "RIGHT"])
+    @pytest.mark.parametrize(
+        "alignment,dx,dz",
+        [
+            ("CENTER", -3, -2),
+            ("TOP", -3, -4),
+            ("BOTTOM", -3, 0),
+            ("LEFT", 0, -2),
+            ("RIGHT", -6, -2),
+            ("UPPER_LEFT", 0, -4),
+            ("UPPER_RIGHT", -6, -4),
+            ("LOWER_LEFT", 0, 0),
+            ("LOWER_RIGHT", -6, 0),
+        ],
+    )
+    def test_cutout_opening_respects_wall_orientation_and_alignment(self, tmp_path, wall, alignment, dx, dz):
+        c = config(cutouts=[dict(wall=wall, x=40, y=15, width=6, height=4, alignment=alignment)])
+        left, bottom = 40 + dx, 15 + dz
+        probes = [
+            (left + 1, bottom + 1, False),
+            (left - 0.2, bottom + 2, True),
+            (left + 6.1, bottom + 2, True),
+            (left + 3, bottom - 0.2, True),
+            (left + 3, bottom + 4.1, True),
+        ]
+        for horizontal, z, occupied in probes:
+            x, y = {
+                "FRONT": (horizontal, 1),
+                "BACK": (100 - horizontal, 79),
+                "LEFT": (1, 80 - horizontal),
+                "RIGHT": (99, horizontal),
+            }[wall]
+            probe = intersection()(build_box(c), translate([x, y, z])(cube([0.05, 0.05, 0.05])))
+            result, output = render_stl(tmp_path, probe, fn=0)
+            assert (result.returncode == 0 and output.exists()) == occupied
+            if not occupied:
+                assert "empty" in result.stderr.lower()
+
+    @pytest.mark.parametrize(
+        "part,point,occupied",
+        [
+            ("box", (50, 40, 6.5), False),
+            ("box", (51, 40, 6.5), True),
+            ("box", (51, 40, 7.5), False),
+            ("box", (50, 40, 1.7), False),
+            ("box", (50, 40, 0.8), True),
+            ("box", (5.5, 5.5, 29), False),
+            ("box", (7, 5.5, 29), True),
+            ("box", (94.5, 5.5, 29), False),
+            ("box", (5.5, 74.5, 29), False),
+            ("box", (94.5, 74.5, 29), False),
+            ("lid", (94.5, 5.5, 1), False),
+            ("lid", (5.5, 74.5, 1), False),
+            ("lid", (94.5, 74.5, 1), False),
+            ("lid", (5.5, 5.5, 1), False),
+            ("lid", (7.3, 5.5, 1), True),
+        ],
+    )
+    def test_rendered_fastener_and_mount_sections(self, tmp_path, part, point, occupied):
+        c = config(
+            mounts=[
+                dict(x=50, y=40, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.4, pilot_depth=5.5)
+            ]
+        )
+        geometry = build_box(c) if part == "box" else build_lid(c)
+        probe = intersection()(geometry, translate(point)(cube([0.1, 0.1, 0.1])))
+        result, output = render_stl(tmp_path, probe)
+        assert (result.returncode == 0 and output.exists()) == occupied
+        if not occupied:
+            assert "empty" in result.stderr.lower()
+
+
+class TestPhysicalGeometryReferences:
+    @pytest.mark.parametrize(
+        "part,expected_volume",
+        [
+            # 80 x 2 x 10 wall section minus a 6 x 2 x 4 opening.
+            ("box", 1552.0),
+            # 8000 x 2 slab minus four 64-sided holes of radius 1.65 mm.
+            ("lid", 15931.6619),
+        ],
+    )
+    def test_rendered_volume_matches_dimensioned_reference(self, tmp_path, part, expected_volume):
+        c = config(cutouts=[dict(wall="FRONT", x=40, y=15, width=6, height=4, alignment="LOWER_LEFT")])
+        if part == "box":
+            geometry = intersection()(build_box(c), translate([10, 0, 10])(cube([80, 5, 10])))
+        else:
+            geometry = build_lid(c)
+        result, output = render_stl(tmp_path, geometry)
+        assert result.returncode == 0, result.stderr
+        assert mesh_volume(stl_vertices(output)) == pytest.approx(expected_volume, abs=0.05)
+
+    def test_complete_box_matches_dimensioned_bounds_and_volume(self, tmp_path):
+        c = config(
+            mounts=[
+                dict(x=50, y=40, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.4, pilot_depth=5.5)
+            ],
+            cutouts=[dict(wall="FRONT", x=40, y=15, width=6, height=4, alignment="LOWER_LEFT")],
+        )
+        result, output = render_stl(tmp_path, build_box(c))
+        assert result.returncode == 0, result.stderr
+        vertices = stl_vertices(output)
+        assert [(min(axis), max(axis)) for axis in zip(*vertices, strict=True)] == [
+            (0, 100),
+            (0, 80),
+            (0, 30),
+        ]
+        # Each boss loses two circular segments to the existing walls.
+        segment = 4**2 * math.acos(3.5 / 4) - 3.5 * math.sqrt(4**2 - 3.5**2)
+        expected_volume = (
+            100 * 80 * 30
+            - 96 * 76 * 28  # shell
+            + 4 * (math.pi * 4**2 - 2 * segment) * 28  # bosses
+            - 4 * math.pi * 1.25**2 * 8  # boss pilots
+            + math.pi * 2**2 * 5
+            - math.pi * 0.8**2 * 5.5  # mount and pilot
+            - 6 * 2 * 4  # wall opening
+        )
+        # Allow for 64-sided rendered circles rather than ideal circles.
+        assert mesh_volume(vertices) == pytest.approx(expected_volume, abs=8)
