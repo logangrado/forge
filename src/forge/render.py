@@ -23,7 +23,7 @@ def _project_root() -> Path:
     raise RuntimeError("Could not locate project root (no pyproject.toml found)")
 
 
-def _default_out_dir(name: str) -> Path:
+def default_out_dir(name: str) -> Path:
     return _project_root() / "build" / name
 
 
@@ -72,7 +72,7 @@ def render(
         Absolute path to the generated .stl file.
     """
     if out_dir is None:
-        out_dir = _default_out_dir(name)
+        out_dir = default_out_dir(name)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -131,7 +131,7 @@ def preview(
         Paths to the generated PNG files, one per angle.
     """
     if out_dir is None:
-        out_dir = _default_out_dir(name)
+        out_dir = default_out_dir(name)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 

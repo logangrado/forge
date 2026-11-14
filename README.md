@@ -15,14 +15,15 @@ make install-hooks
 ## Parametric enclosure
 
 Install dependencies with `uv sync`. One YAML file describes both parts; see
-`config/air_exchanger.yaml` for a provisional example. Export separately:
+`config/air_exchanger.yaml` for a provisional example. Export both parts:
 
 ```
-uv run forge enclosure config/air_exchanger.yaml box --no-show
-uv run forge enclosure config/air_exchanger.yaml lid --no-show
+uv run forge enclosure config/air_exchanger.yaml --no-show
 ```
 
-Pass `--out-dir DIR` to write the SCAD and STL files elsewhere (nested directories are created; the default is `build/<config-stem>_<part>` under the project root).
+Pass `--out-dir DIR` to write the SCAD and STL files elsewhere (nested directories are created; the default is `build/<config-stem>` under the project root; files are named `<config-stem>_box` and `<config-stem>_lid` with `.scad` and `.stl` extensions).
+
+Without `--no-show`, the box opens in the viewer after both parts are exported.
 
 The existing `forge render MODEL` and `forge preview MODEL` commands are unchanged.
 Python callers can use `load_config(path)`, `EnclosureConfig`, `FloorConfig`,

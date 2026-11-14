@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from solid2 import cube
 
-from forge.render import _default_out_dir, _project_root, render
+from forge.render import _project_root, default_out_dir, render
 
 
 def test_project_root_contains_pyproject():
@@ -12,7 +12,7 @@ def test_project_root_contains_pyproject():
 
 
 def test_default_out_dir(tmp_path):
-    out = _default_out_dir("my_model")
+    out = default_out_dir("my_model")
     assert out == _project_root() / "build" / "my_model"
 
 

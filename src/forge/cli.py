@@ -7,6 +7,7 @@ import yaml
 from pydantic import ValidationError
 
 from forge.enclosure import build_box, build_lid, load_config
+from forge.render import default_out_dir
 from forge.render import render as render_model
 
 
@@ -61,7 +62,6 @@ def preview(model: str, fn: int) -> None:
 
 @main.command()
 @click.argument("config_path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.argument("part", type=click.Choice(["box", "lid"]))
 @click.option("--fn", default=64, show_default=True, help="OpenSCAD $fn resolution")
 @click.option("--no-show", is_flag=True, help="Skip opening the viewer")
 @click.option(
@@ -70,15 +70,20 @@ def preview(model: str, fn: int) -> None:
     default=None,
     help="Directory to write SCAD and STL files (created if missing)",
 )
-def enclosure(config_path, part: str, fn: int, no_show: bool, out_dir: Path | None) -> None:
-    """Render one part from an enclosure YAML configuration."""
+def enclosure(config_path: Path, fn: int, no_show: bool, out_dir: Path | None) -> None:
+    """Render both parts from an enclosure YAML configuration."""
     try:
         config = load_config(config_path)
     except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
         raise click.ClickException(str(exc)) from exc
-    geometry = build_box(config) if part == "box" else build_lid(config)
-    try:
-        path = render_model(geometry, name=f"{config_path.stem}_{part}", fn=fn, show=not no_show, out_dir=out_dir)
-    except OSError as exc:
-        raise click.ClickException(f"Rendering failed: {exc}") from exc
-    click.echo(f"STL written to {path}")
+    if out_dir is None:
+        out_dir = default_out_dir(config_path.stem)
+    for part, builder in (("lid", build_lid), ("box", build_box)):
+        geometry = builder(config)
+        try:
+            path = render_model(
+                geometry, name=f"{config_path.stem}_{part}", fn=fn, show=part == "box" and not no_show, out_dir=out_dir
+            )
+        except (OSError, RuntimeError) as exc:
+            raise click.ClickException(f"Rendering failed: {exc}") from exc
+        click.echo(f"STL written to {path}")
