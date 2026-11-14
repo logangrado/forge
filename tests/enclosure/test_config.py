@@ -100,7 +100,11 @@ class TestConfiguration:
     def test_loads_example(self):
         cfg = load_config("config/air_exchanger.yaml")
         assert sum(len(c.mounts) for c in cfg.components) == 8
-        assert cfg.cutouts == []
+        assert [c.model_dump() for c in cfg.cutouts] == [
+            dict(wall="LEFT", x=39.5, y=20, width=15, height=10, alignment="CENTER"),
+            dict(wall="BACK", x=81, y=15, width=10, height=10, alignment="CENTER"),
+            dict(wall="BACK", x=33.5, y=15, width=25, height=10, alignment="CENTER"),
+        ]
         assert (cfg.wall_thickness, cfg.floor.thickness, cfg.lid.thickness, cfg.edges.size) == (3, 3, 4, 2)
 
     @pytest.mark.parametrize("part", [build_box, build_lid])
@@ -193,20 +197,26 @@ class TestComponents:
 
     def test_example_mount_hole_positions_and_pattern(self):
         cfg = load_config("config/air_exchanger.yaml")
+        assert [(c.x, c.y, c.alignment, c.rotation) for c in cfg.components] == [(0, 0, "LEFT", 0), (94, 0, "LEFT", 90)]
         assert [
-            (c.x + m.x, c.y + m.y, m.screw_diameter, m.height, m.wall_thickness, m.pilot_allowance, m.pilot_depth)
+            [
+                (m.x, m.y, m.screw_diameter, m.height, m.wall_thickness, m.pilot_allowance, m.pilot_depth)
+                for m in c.mounts
+            ]
             for c in cfg.components
-            for m in c.mounts
-            if c.alignment == "LOWER_LEFT"
         ] == [
-            (17, 17, 2, 5, 1.5, 0.3, 4),
-            (96, 17, 2, 5, 1.5, 0.3, 4),
-            (17, 52.5, 2, 5, 1.5, 0.3, 4),
-            (96, 52.5, 2, 5, 1.5, 0.3, 4),
-            (111, 18.25, 3, 5, 1.5, 0.5, 4),
-            (156, 18.25, 3, 5, 1.5, 0.5, 4),
-            (111, 51.25, 3, 5, 1.5, 0.5, 4),
-            (156, 51.25, 3, 5, 1.5, 0.5, 4),
+            [
+                (2, 2, 2, 5, 1.5, 0.3, 5),
+                (81, 2, 2, 5, 1.5, 0.3, 5),
+                (2, 37.5, 2, 5, 1.5, 0.3, 5),
+                (81, 37.5, 2, 5, 1.5, 0.3, 5),
+            ],
+            [
+                (2, 2, 3, 5, 1.5, 0.5, 5),
+                (47, 2, 2, 5, 1.5, 0.3, 5),
+                (2, 35, 3, 5, 1.5, 0.5, 5),
+                (47, 35, 2, 5, 1.5, 0.3, 5),
+            ],
         ]
 
     def test_example_mount_hole_patterns(self):
@@ -222,16 +232,26 @@ class TestComponents:
             max(m.x for m in m3.mounts) - min(m.x for m in m3.mounts),
             max(m.y for m in m3.mounts) - min(m.y for m in m3.mounts),
         ) == (45, 33)
-        assert (cfg.width, cfg.depth, cfg.height, m2.y + m2.depth / 2, m3.y + m3.depth / 2) == (
-            173,
-            69.5,
-            10,
-            34.75,
-            34.75,
-        )
-        assert (m2.x, m2.y, m3.x - (m2.x + m2.width)) == (15, 15, 11)
-        assert cfg.depth - (m2.y + m2.depth) == 15
-        assert cfg.width - (m3.x + m3.width) == 15
+        assert (cfg.width, cfg.depth, cfg.height) == (161, 79, 30)
+        assert m3.x - (m2.x + m2.width) == 11
+
+    def test_example_cutouts_match_planned_physical_locations(self):
+        cfg = load_config("config/air_exchanger.yaml")
+        left, back10, back25 = cfg.cutouts
+        # Stored back x is measured from the wall's outside left edge; the inside view mirrors it.
+        assert [cfg.width - c.x for c in (back10, back25)] == [80, 127.5]
+        assert [(c.y, c.width, c.height, c.alignment) for c in (back10, back25)] == [
+            (15, 10, 10, "CENTER"),
+            (15, 25, 10, "CENTER"),
+        ]
+        # Left cutout is centered across the depth with its bottom at 15 mm.
+        assert (left.x, left.y, left.width, left.height, left.alignment) == (cfg.depth / 2, 20, 15, 10, "CENTER")
+
+    def test_example_cutout_overlap_after_shift_is_rejected(self):
+        cfg = load_config("config/air_exchanger.yaml")
+        cfg.cutouts[2].x = 90
+        with pytest.raises(ValidationError, match="overlap"):
+            build_box(cfg)
 
 
 class TestNestedConfiguration:
@@ -325,8 +345,11 @@ class TestLayoutValidation:
     def test_large_anchor_preserves_single_footprint_dimensions(self):
         cfg = load_config("config/air_exchanger.yaml")
         component = dict(x=0, y=0, width=20, depth=10, alignment="CENTER")
-        origin = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
-        shifted = type(cfg).model_validate(cfg.model_dump() | {"components": [component | {"x": 1e20, "y": 1e20}]})
+        # The example cutouts only fit the example layout.
+        origin = type(cfg).model_validate(cfg.model_dump() | {"components": [component], "cutouts": []})
+        shifted = type(cfg).model_validate(
+            cfg.model_dump() | {"components": [component | {"x": 1e20, "y": 1e20}], "cutouts": []}
+        )
         assert (shifted.width, shifted.depth) == (origin.width, origin.depth)
 
     @pytest.mark.parametrize(

@@ -11,7 +11,7 @@ class TestLayoutBehavior:
         data = cfg.model_dump()
         shifted = [c | {"x": c["x"] - 200, "y": c["y"] + 50} for c in data["components"]]
         moved = type(cfg).model_validate(data | {"components": shifted})
-        assert (moved.width, moved.depth) == pytest.approx((173, 69.5))
+        assert (moved.width, moved.depth) == pytest.approx((161, 79))
         assert [scad_render(part(moved)) for part in (build_box, build_lid)] == [
             scad_render(part(cfg)) for part in (build_box, build_lid)
         ]
@@ -25,7 +25,7 @@ class TestLayoutBehavior:
     def test_rotated_single_footprint_dimensions(self):
         cfg = load_config("config/air_exchanger.yaml")
         component = dict(x=-20, y=-10, width=20, depth=10, rotation=45, alignment="CENTER")
-        result = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
+        result = type(cfg).model_validate(cfg.model_dump() | {"components": [component], "cutouts": []})
         assert (result.width, result.depth) == pytest.approx((30 * 2**0.5 / 2 + 30,) * 2)
 
     @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ class TestLayoutBehavior:
     def test_single_footprint_rotations(self, rotation, width, depth):
         cfg = load_config("config/air_exchanger.yaml")
         component = dict(x=-20, y=-10, width=20, depth=10, rotation=rotation, alignment="CENTER")
-        result = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
+        result = type(cfg).model_validate(cfg.model_dump() | {"components": [component], "cutouts": []})
         assert (result.width, result.depth) == pytest.approx((width + 30, depth + 30))
 
     @pytest.mark.parametrize(
@@ -57,7 +57,7 @@ class TestLayoutBehavior:
             dict(x=0, y=0, width=10, depth=10, alignment="LOWER_LEFT"),
             dict(x=100, y=100, width=20, depth=10, rotation=90, alignment=alignment),
         ]
-        result = type(cfg).model_validate(cfg.model_dump() | {"components": components})
+        result = type(cfg).model_validate(cfg.model_dump() | {"components": components, "cutouts": []})
         assert (result.width, result.depth) == pytest.approx((140 - 10 * x_factor, 150 - 20 * y_factor))
 
     def test_rotated_mount_collision_is_rejected(self):
@@ -65,7 +65,7 @@ class TestLayoutBehavior:
         mount = dict(x=5, y=5, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=4)
         component = dict(x=0, y=0, width=20, depth=20, rotation=45, alignment="LOWER_LEFT", mounts=[mount])
         with pytest.raises(ValidationError, match="overlap"):
-            type(cfg).model_validate(cfg.model_dump() | {"components": [component, component]})
+            type(cfg).model_validate(cfg.model_dump() | {"components": [component, component], "cutouts": []})
 
     @pytest.mark.parametrize("change", [{"padding": -1}, {"padding": float("nan")}, {"rotation": float("inf")}])
     def test_invalid_padding_and_rotation_are_rejected(self, change):

@@ -340,7 +340,7 @@ class TestRenderedLayout:
             alignment="LOWER_LEFT",
             mounts=[dict(x=5, y=7, screw_diameter=2, height=5, wall_thickness=1.5, pilot_allowance=0.3, pilot_depth=4)],
         )
-        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": [component]})
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": [component], "cutouts": []})
         geometry = build_box(cfg)
         for dx, occupied in [(0, False), (1.5, True)]:
             probe = intersection()(geometry, translate([x + dx - 0.025, y - 0.025, 6])(cube([0.05, 0.05, 0.1])))
@@ -356,7 +356,7 @@ class TestRenderedLayout:
             dict(x=0, y=0, width=10, depth=10, alignment="LOWER_LEFT"),
             dict(x=50, y=50, width=20, depth=15, rotation=30, alignment="UPPER_RIGHT", mounts=[mount]),
         ]
-        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components})
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components, "cutouts": []})
         # Upper-right anchor minus the rotated AABB size, plus the rotated local mount.
         x = 15 + 50 - 20 * math.cos(math.pi / 6) + 5 * math.cos(math.pi / 6) - 7 * math.sin(math.pi / 6)
         y = (
@@ -381,7 +381,7 @@ class TestRenderedLayout:
             dict(x=0, y=0, width=20, depth=10, alignment="LOWER_LEFT"),
             dict(x=40, y=30, width=20, depth=10, alignment="LOWER_LEFT"),
         ]
-        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components})
+        cfg = type(cfg).model_validate(cfg.model_dump() | {"components": components, "cutouts": []})
         before = (cfg.width, cfg.depth)
         if change == "rotation":
             cfg.components[1].rotation = 45
@@ -467,3 +467,34 @@ def test_registered_lid_empty_profile_probes_report_empty(tmp_path, style, point
     probe = intersection()(build_lid(c), translate(point)(cube([0.05] * 3)))
     result, _ = render_stl(tmp_path, probe, fn=32)
     assert result.returncode != 0 and "empty" in result.stderr.lower()
+
+
+class TestExampleGeometry:
+    @pytest.mark.parametrize("style", ["ROUNDED", "CHAMFERED"])
+    def test_example_rendered_openings_and_mount_pilots(self, tmp_path, style):
+        cfg = load_config("config/air_exchanger.yaml")
+        cfg.edges.style = style
+        geometry = build_box(cfg)
+        result, output = render_stl(tmp_path, geometry, fn=32)
+        assert result.returncode == 0, result.stderr
+        assert [(min(axis), max(axis)) for axis in zip(*stl_vertices(output), strict=True)] == [
+            (0, 161),
+            (0, 79),
+            (0, 30),
+        ]
+        points = [
+            ((1, 39.5, 20), False),
+            ((1, 31.8, 20), True),
+            ((80, 78, 15), False),
+            ((74.8, 78, 15), True),
+            ((127.5, 78, 15), False),
+            ((114.8, 78, 15), True),
+        ]
+        for x, y, radius in [(144, 17, 1.25), (144, 62, 0.85), (111, 17, 1.25), (111, 62, 0.85)]:
+            points.extend([((x, y, 6), False), ((x + 1.05, y, 6), radius == 0.85), ((x + 2, y, 6), True)])
+        for point, occupied in points:
+            probe = intersection()(geometry, translate(point)(cube([0.05] * 3)))
+            result, output = render_stl(tmp_path, probe, fn=32)
+            assert (result.returncode == 0 and output.exists()) == occupied, (point, result.stderr)
+            if not occupied:
+                assert "empty" in result.stderr.lower()
