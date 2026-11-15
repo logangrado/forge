@@ -1,0 +1,113 @@
+# Provisional dimensions and positions; measure the actual boards before printing.
+padding: 12
+height: 30
+wall_thickness: 3
+floor:
+  thickness: 3
+  min_material_below_pilot: 1
+edges:
+  style: ROUNDED
+  size: 2
+lid:
+  thickness: 4
+  registration:
+    depth: 2
+    thickness: 1.2
+    clearance: 0.25
+  fastener:
+    screw_diameter: 3
+    pilot_allowance: 0.5
+    pilot_depth: 8
+    clearance_allowance: 0.3
+    boss_diameter: 8
+# Board footprints and edge offsets are provisional, not measured.
+components:
+  - x: 0
+    y: 0
+    width: 83
+    depth: 39.5
+    alignment: LEFT
+    mounts:
+      - x: 2
+        y: 2
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+      - x: 81
+        y: 2
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+      - x: 2
+        y: 37.5
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+      - x: 81
+        y: 37.5
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+  - x: 94
+    y: 0
+    width: 49
+    depth: 37
+    rotation: 90
+    alignment: LEFT
+    mounts:
+      - x: 2
+        y: 2
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 5
+      - x: 47
+        y: 2
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+      - x: 2
+        y: 35
+        screw_diameter: 3
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.5
+        pilot_depth: 5
+      - x: 47
+        y: 35
+        screw_diameter: 2
+        height: 5
+        wall_thickness: 1.5
+        pilot_allowance: 0.3
+        pilot_depth: 5
+cutouts:
+  # x is measured from each wall's left edge as viewed from outside; the inside view mirrors it.
+  - wall: LEFT
+    x: 39.5  # centered on the 79 mm wall
+    y: 20  # bottom 15 mm + half of the 10 mm opening
+    width: 15
+    height: 10
+    alignment: CENTER
+  - wall: BACK
+    x: 81  # 80 mm from the inside-view left edge: 161 - 80
+    y: 15  # bottom 10 mm + half of the 10 mm opening
+    width: 10
+    height: 10
+    alignment: CENTER
+  - wall: BACK
+    x: 33.5  # centered on the second component at 127.5 mm: 161 - 127.5
+    y: 15
+    width: 25
+    height: 10
+    alignment: CENTER
