@@ -1,9 +1,9 @@
 import pytest
 from build123d import Align, Box, Pos
 
-from forge.models.window_controller.build import build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.housing import build_housing
+from tests.window_controller_v2.assembly import build
 
 
 def test_perfboard_standoffs_are_blind_and_fused_to_rear_wall():

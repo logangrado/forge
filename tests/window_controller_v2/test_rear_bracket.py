@@ -1,9 +1,9 @@
 import pytest
 
 from forge.models.window_controller.bracket import build_bracket_assembly
-from forge.models.window_controller.build import build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.housing import build_housing
+from tests.window_controller_v2.assembly import build
 
 
 @pytest.mark.parametrize("width,rail,arm", [(136, 3, 20), (150, 4, 24)])

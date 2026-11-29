@@ -2,9 +2,9 @@ import math
 
 import pytest
 
-from forge.models.window_controller.build import build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.housing import build_housing
+from tests.window_controller_v2.assembly import build
 
 
 def test_rejects_upper_roundover_that_opens_thin_rear_wall():

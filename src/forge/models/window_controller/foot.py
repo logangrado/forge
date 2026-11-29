@@ -2,6 +2,8 @@ from build123d import Align, Box, Cylinder, Part, Pos, Rot
 
 from forge.models.window_controller.config import Config
 
+FOOT_PRINT_LOCATION = Pos(0, 110, 43) * Rot(90, 0, 0)
+
 
 def _build_foot_blank(config: Config) -> Part:
     """Join the upright jaw to the horizontal foot."""
@@ -39,4 +41,4 @@ def build_foot_assembly(config: Config = Config()) -> Part:
 
 def build_foot(config: Config = Config()) -> Part:
     """Build one foot in the v1 print orientation."""
-    return Pos(0, 110, 43) * Rot(90, 0, 0) * build_foot_assembly(config)
+    return FOOT_PRINT_LOCATION * build_foot_assembly(config)

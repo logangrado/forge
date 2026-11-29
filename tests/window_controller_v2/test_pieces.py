@@ -4,11 +4,11 @@ import pytest
 from build123d import Align, Box, Pos, Rot
 
 from forge.models.window_controller.bracket import build_bracket, build_bracket_assembly
-from forge.models.window_controller.build import PART_NAMES, build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.coupling import build_coupling
 from forge.models.window_controller.foot import build_foot, build_foot_assembly
 from forge.models.window_controller.housing import build_housing
+from tests.window_controller_v2.assembly import build
 
 
 def test_coupling_sockets_and_pilots():
@@ -71,7 +71,6 @@ def test_bracket_and_foot_holes():
 )
 def test_assembly_placement_and_names(config):
     housing, panel, bracket, left, right, coupling = build(config)
-    assert PART_NAMES == ("housing", "panel", "bracket", "left_foot", "right_foot", "coupling")
     assert all(p.is_valid and len(p.solids()) == 1 for p in (housing, panel, bracket, left, right, coupling))
     assert all(
         (a & b).volume == pytest.approx(0, abs=1e-6) for a, b in ((housing, bracket), (bracket, left), (bracket, right))

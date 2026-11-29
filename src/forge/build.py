@@ -15,6 +15,8 @@ from ocp_viewer import show
 from ocp_viewer.server import create_server
 from watchfiles import watch
 
+from forge.model import Model, load_config
+
 SOURCE = Path(__file__).resolve().parent
 
 
@@ -97,15 +99,25 @@ def load_model(path: Path):
 
 @click.command()
 @click.argument("part", callback=part_from_value)
+@click.argument("config", required=False, type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("-w", "--watch", "watch_mode", is_flag=True, help="Rebuild when Python source changes.")
 @click.option("--send", type=int, hidden=True)
-def main(part: Path, watch_mode: bool, send: int | None) -> None:
+def main(part: Path, config: Path | None, watch_mode: bool, send: int | None) -> None:
     """Build and display a new-style part, given by short name or path."""
     if send is not None:
         sys.path.extend([str(part), str(part.parent)])
         try:
             module = load_model(part)
-            show(*module.build(), names=list(module.PART_NAMES), port=send, orbit_control=True, cursor_pivot=False)
+            if config is not None:
+                result = module.build(load_config(config, module.Config))
+            else:
+                result = module.build()
+            if isinstance(result, Model):
+                shapes = [instance.location * part.shape for part in result.parts for instance in part.instances]
+                names = [instance.name for part in result.parts for instance in part.instances]
+            else:
+                shapes, names = result, list(module.PART_NAMES)
+            show(*shapes, names=names, port=send, orbit_control=True, cursor_pivot=False)
         except Exception as exc:
             raise click.ClickException(f"Build failed for {part}: {exc}") from exc
         finally:
@@ -115,6 +127,9 @@ def main(part: Path, watch_mode: bool, send: int | None) -> None:
     with viewer() as (state, port):
         wait_for_browser(state)
         command = [sys.executable, "-m", "forge.build", "--send", str(port), str(part)]
+        if config is not None:
+            config = config.resolve()
+            command.append(str(config))
 
         def rebuild():
             subprocess.run(command, check=True)
@@ -140,7 +155,8 @@ def main(part: Path, watch_mode: bool, send: int | None) -> None:
         for changes in watch(
             SOURCE,
             *([part] if not part.is_relative_to(SOURCE) else []),
-            watch_filter=lambda _change, path: path.endswith(".py"),
+            *([config] if config is not None else []),
+            watch_filter=lambda _change, path: path.endswith(".py") or (config is not None and Path(path) == config),
             yield_on_timeout=True,
             rust_timeout=1000,
         ):

@@ -3,10 +3,10 @@ import math
 import pytest
 from build123d import Align, Box, Cylinder, GeomType, Pos
 
-from forge.models.window_controller.build import build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.housing import build_housing
 from forge.models.window_controller.panel import build_panel
+from tests.window_controller_v2.assembly import build
 
 
 @pytest.mark.parametrize(

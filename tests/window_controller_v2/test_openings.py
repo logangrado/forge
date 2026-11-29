@@ -1,10 +1,10 @@
 import pytest
 from build123d import Box, Cylinder, Pos, Rot
 
-from forge.models.window_controller.build import build
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.housing import build_housing
 from forge.models.window_controller.panel import build_panel
+from tests.window_controller_v2.assembly import build
 
 
 def test_default_openings_cut_walls_and_housing_side_of_seam():

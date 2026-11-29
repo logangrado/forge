@@ -4,6 +4,8 @@ from build123d import Align, Box, Cylinder, Part, Pos, Rot, fillet
 
 from forge.models.window_controller.config import Config
 
+BRACKET_PRINT_LOCATION = Pos(0, 110, 37) * Rot(90, 0, 0)
+
 
 def _build_frame(config: Config) -> Part:
     """Join the crossbar, arms and rails in assembly coordinates."""
@@ -79,4 +81,4 @@ def build_bracket_assembly(config: Config = Config()) -> Part:
 
 def build_bracket(config: Config = Config()) -> Part:
     """Build the bracket in the v1 print orientation."""
-    return Pos(0, 110, 37) * Rot(90, 0, 0) * build_bracket_assembly(config)
+    return BRACKET_PRINT_LOCATION * build_bracket_assembly(config)

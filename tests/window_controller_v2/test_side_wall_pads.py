@@ -74,7 +74,7 @@ def test_rejects_unsupported_or_colliding_pads(config):
 
 
 def test_panel_clearance_and_housing_pilots_share_their_normal_axes():
-    from forge.models.window_controller.build import build
+    from tests.window_controller_v2.assembly import build
 
     c = Config()
     housing, panel, *_ = build(c)
@@ -124,7 +124,7 @@ def test_pads_leave_thin_wall_between_them_and_stay_inside_exterior():
 
 
 def test_changed_pad_width_repositions_rear_pilots_but_not_arms():
-    from forge.models.window_controller.build import build
+    from tests.window_controller_v2.assembly import build
 
     c = Config(housing={"width": 150, "side_rail": 4, "pad_width": 11})
     housing, panel, bracket, left, right, _ = build(c)
