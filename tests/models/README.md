@@ -19,15 +19,14 @@ are millimetres; files retain the builders' coordinates, without alignment or sc
 | `window_housing`, `window_panel`, `window_bracket`, `window_foot`, `window_coupling` | Corresponding individual builders with default `Config` | Housing at its builder origin; panel flat at Z=0; bracket and foot use their explicit print builders, not assembly builders; coupling upright. One foot is printed twice for the two assembly instances. |
 | `window_coupling_clearance` | `build_coupling`, motor clearance 0.4 instead of 0.2 mm | Same coupling coordinates. |
 
-The current window assembly builder returns six assembled shapes, not print-oriented
-outputs; these tests intentionally use the five individual print builders instead.
-Cat references were generated with the existing OpenSCAD renderer and `$fn=64`;
-cat actuals and window parts use build123d STL export with linear tolerance 0.01 mm
-and angular tolerance 0.1 rad. Enclosure continues to use OpenSCAD. The cat model's
-legacy `cat_bowl_arm.py` entry point remains available during the transition. Both
-printable shapes retain the hinge hole, and their assembled union is compared to the
-combined reference. The build123d builder rejects nonpositive `arm_corner_r`: zero caused a CGAL assertion and a
-partial model in the legacy renderer, and negative radii were invalid.
+Window tests use its five individual print builders. Cat and enclosure references
+were generated with the legacy OpenSCAD renderer and `$fn=64`; actuals use build123d
+STL export with linear tolerance 0.01 mm and angular tolerance 0.1 rad, as do window
+parts. Legacy cat and enclosure builders remain available for reference regeneration
+during the transition. Both cat printable shapes retain the hinge hole, and their
+assembled union is compared to the combined reference. The build123d builder rejects
+nonpositive `arm_corner_r`: zero caused a CGAL assertion and a partial legacy model,
+and negative radii were invalid.
 
 ## Comparison and limits
 

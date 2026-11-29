@@ -10,6 +10,7 @@ from forge.models.cat_bowl_arm.build import Config as CatConfig
 from forge.models.cat_bowl_arm.build import build as build_cat
 from forge.models.cat_bowl_arm.cat_bowl_arm import SCAD_INCLUDES
 from forge.models.cat_bowl_arm.cat_bowl_arm import build as build_legacy_cat
+from forge.models.enclosure.build import build as build_enclosure
 from forge.models.window_controller.bracket import build_bracket
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.coupling import build_coupling
@@ -43,8 +44,24 @@ def generate_actual(case: str, out: Path) -> None:
         shapes = [part.shape.moved(instance.location) for part in model.parts for instance in part.instances]
         assembled = shapes[0].fuse(*shapes[1:])
         export_stl(assembled, out, tolerance=0.01, angular_tolerance=0.1)
+    elif case.startswith("enclosure_"):
+        config = enclosure_config(case)
+        model = build_enclosure(config)
+        name = "box" if case.startswith("enclosure_box") else "lid"
+        part = next(part for part in model.parts if part.name == name)
+        export_stl(part.shape, out, tolerance=0.01, angular_tolerance=0.1)
     else:
         generate(case, out)
+
+
+def enclosure_config(case: str) -> EnclosureConfig:
+    config = load_config(ROOT / "config/air_exchanger.yaml")
+    data = config.model_dump()
+    if case == "enclosure_box_chamfered":
+        data["edges"] = {"style": "CHAMFERED", "size": 2}
+    elif case == "enclosure_lid_unregistered":
+        data["lid"]["registration"] = None
+    return EnclosureConfig.model_validate(data)
 
 
 def generate(case: str, out: Path) -> None:
@@ -54,15 +71,7 @@ def generate(case: str, out: Path) -> None:
             result = render(build_legacy_cat(config), "cat", out_dir=Path(tmp), show=False, includes=SCAD_INCLUDES)
             out.write_bytes(result.read_bytes())
     elif case.startswith("enclosure_"):
-        config = load_config(ROOT / "config/air_exchanger.yaml")
-        if case == "enclosure_box_chamfered":
-            data = config.model_dump()
-            data["edges"] = {"style": "CHAMFERED", "size": 2}
-            config = EnclosureConfig.model_validate(data)
-        elif case == "enclosure_lid_unregistered":
-            data = config.model_dump()
-            data["lid"]["registration"] = None
-            config = EnclosureConfig.model_validate(data)
+        config = enclosure_config(case)
         builder = build_box if case.startswith("enclosure_box") else build_lid
         with TemporaryDirectory() as tmp:
             result = render(builder(config), "enclosure", out_dir=Path(tmp), show=False)
