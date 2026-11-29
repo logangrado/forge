@@ -1,0 +1,379 @@
+# Board: ESP32-C3 Super Mini (Generic)
+# Definition: definitions/boards/esp32-c3-supermini/manifest.yaml
+
+esphome:
+  name: window-controller
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          id(position_anchored) = id(closed_reed).state;
+          id(window).position = id(position_anchored) ? 0.0f : 1.0f;
+          id(window).current_operation = COVER_OPERATION_IDLE;
+          id(window).publish_state();
+      - delay: 100ms
+      - if:
+          condition:
+            binary_sensor.is_off: local_button
+          then:
+            - lambda: 'id(button_armed) = true;'
+
+
+esp32:
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: "..."
+
+ota:
+  - platform: esphome
+    encryption:
+
+wifi:
+  ssid: !secret wifi_ssid_iot
+  password: !secret wifi_password_iot
+  domain: .lan
+  output_power: 10dB
+
+
+captive_portal:
+
+substitutions:
+  # Tuning parameters. Substitutions used inside C++ lambdas must be plain
+  # numbers (no unit suffix); delay/interval substitutions use ESPHome
+  # duration syntax.
+  open_phase_high: "true" # Set false to reverse motor direction
+  adc_update_interval: "10ms"
+  current_report_throttle: "100ms"
+  current_average_samples: "5" # moving-average window (plain integer, sets array size)
+  current_startup_threshold: "3.0" # V, trip level from first sample until startup duration elapses (plain number)
+  current_startup_duration_ms: "1000" # ms using startup threshold (plain number, C++ millis() comparison)
+  current_running_threshold: "0.5" # V, trip level after startup duration (plain number)
+  button_debounce: "30ms"
+  wake_delay: "2ms" # driver sleep release to enable
+  reversal_deadtime: "1s" # wait before energizing motor
+  reed_runon_delay: "1s" # extra run time after closed reed presses
+  open_duration: "10s"
+  close_duration: "15s"
+  cover_update_interval: "250ms"
+  position_log_interval: "1s"
+  full_travel_duration_ms: "10000" # ms assumed for full travel (plain number, C++ position estimate)
+
+globals:
+  - id: position_direction
+    type: int
+    initial_value: "0"
+  - id: position_updated_at
+    type: uint32_t
+    initial_value: "0"
+  - id: position_anchored
+    type: bool
+    initial_value: "false"
+  - id: reed_zero_latched
+    type: bool
+    initial_value: "false"
+  - id: closing
+    type: bool
+    initial_value: "false"
+  - id: button_armed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: motion_active_or_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: next_close
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: sense_samples
+    type: std::array<float, ${current_average_samples}>
+    initial_value: 'std::array<float, ${current_average_samples}>{}'
+  - id: sense_count
+    type: int
+    initial_value: '0'
+  - id: sense_index
+    type: int
+    initial_value: '0'
+  - id: motor_enabled_at
+    type: uint32_t
+    initial_value: '0'
+  - id: voltage_stop
+    type: bool
+    initial_value: 'false'
+  - id: close_timeout
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+switch:
+  - platform: gpio
+    id: driver_sleep
+    pin: GPIO5
+    restore_mode: ALWAYS_OFF
+    internal: true
+  - platform: gpio
+    id: enable
+    pin: GPIO6
+    restore_mode: ALWAYS_OFF
+    internal: true
+  - platform: gpio
+    id: phase
+    pin: GPIO7
+    restore_mode: ALWAYS_OFF
+    internal: true
+
+sensor:
+  - platform: adc
+    pin: GPIO0
+    id: current_sense_voltage
+    name: Current sense ADC voltage
+    internal: true
+    attenuation: 12db
+    update_interval: ${adc_update_interval}
+    accuracy_decimals: 3
+    filters:
+      - throttle: ${current_report_throttle}
+    on_raw_value:
+      then:
+        - lambda: |-
+            if (!id(enable).state) return;
+            id(sense_samples)[id(sense_index)] = x;
+            id(sense_index) = (id(sense_index) + 1) % ${current_average_samples};
+            if (id(sense_count) < ${current_average_samples}) id(sense_count)++;
+            float sum = 0.0f;
+            for (int i = 0; i < id(sense_count); i++) sum += id(sense_samples)[i];
+            float average = sum / id(sense_count);
+            float threshold;
+            if (millis() - id(motor_enabled_at) < ${current_startup_duration_ms}) {
+              threshold = ${current_startup_threshold};
+            } else {
+              threshold = ${current_running_threshold};
+            }
+            if (average >= threshold) {
+              id(voltage_stop) = true;
+              id(voltage_stop_status).publish_state(true);
+              ESP_LOGW("current_stop", "Voltage stop: average=%.3f V threshold=%.3f V", average, threshold);
+              id(stop_motor).execute();
+            }
+
+binary_sensor:
+  - platform: gpio
+    id: local_button
+    name: Local button
+    pin:
+      number: GPIO10
+      inverted: true
+      mode: INPUT
+    filters:
+      - delayed_on_off: ${button_debounce}
+    on_release:
+      - lambda: 'id(button_armed) = true;'
+    on_press:
+      - if:
+          condition:
+            lambda: 'return id(button_armed);'
+          then:
+            - if:
+                condition:
+                  lambda: 'return id(motion_active_or_pending);'
+                then:
+                  - script.execute: stop_motor
+                else:
+                  - if:
+                      condition:
+                        lambda: 'return id(next_close);'
+                      then:
+                        - script.execute: close_motor
+                      else:
+                        - script.execute: open_motor
+  - platform: gpio
+    id: closed_reed
+    name: Closed reed
+    pin:
+      number: GPIO1
+      mode: INPUT
+    on_press:
+      - lambda: |-
+          id(window).position = 0.0f;
+          id(position_anchored) = true;
+          id(reed_zero_latched) = id(closing);
+          id(position_updated_at) = millis();
+          id(window).publish_state();
+      - if:
+          condition:
+            lambda: 'return id(closing);'
+          then:
+            - script.execute: reed_stop
+  - platform: template
+    id: voltage_stop_status
+    name: Voltage stop
+    lambda: 'return id(voltage_stop);'
+  - platform: template
+    name: Close timeout
+    lambda: 'return id(close_timeout);'
+
+text_sensor:
+  - platform: template
+    id: position_status
+    name: Position confidence
+    lambda: |-
+      if (id(closed_reed).state) return {"Closed indication or disconnected (unverified)"};
+      if (!id(position_anchored)) return {"Unknown (position assumed)"};
+      return {"Time-based estimate (unverified)"};
+
+cover:
+  - platform: template
+    id: window
+    name: Bench window
+    assumed_state: true
+    restore_mode: NO_RESTORE
+    position_action:
+      - lambda: 'ESP_LOGW("window", "Partial position commands are unsupported");'
+    open_action:
+      - script.execute: stop_motor
+      - script.execute: open_motor
+    close_action:
+      - script.execute: stop_motor
+      - script.execute: close_motor
+    stop_action:
+      - script.execute: stop_motor
+
+interval:
+  - interval: ${cover_update_interval}
+    then:
+      - script.execute: update_position
+
+  - interval: ${position_log_interval}
+    then:
+      - lambda: |-
+          const char *op = id(window).current_operation == cover::COVER_OPERATION_OPENING ? "opening"
+                           : id(window).current_operation == cover::COVER_OPERATION_CLOSING ? "closing" : "idle";
+          if (isnan(id(window).position)) {
+            ESP_LOGD("winpos", "pos=unknown op=%s", op);
+          } else {
+            ESP_LOGD("winpos", "pos=%.0f%% op=%s", id(window).position * 100.0f, op);
+          }
+
+script:
+  - id: update_position
+    then:
+      - lambda: |-
+          uint32_t now = millis();
+          if (id(position_direction) != 0 && !isnan(id(window).position) && !id(reed_zero_latched)) {
+            float full_travel_ms = ${full_travel_duration_ms};
+            float elapsed = (now - id(position_updated_at)) / full_travel_ms;
+            id(window).position = clamp(id(window).position + id(position_direction) * elapsed, 0.0f, 1.0f);
+            id(window).publish_state();
+          }
+          id(position_updated_at) = now;
+
+  - id: stop_motor
+    mode: restart
+    then:
+      - script.stop: open_motor
+      - script.stop: close_motor
+      - script.stop: reed_stop
+      - script.execute: update_position
+      - switch.turn_off: enable
+      - lambda: |-
+          id(position_direction) = 0;
+          id(reed_zero_latched) = false;
+      - switch.turn_off: driver_sleep
+      - switch.turn_off: phase
+      - lambda: |-
+          id(closing) = false;
+          id(motion_active_or_pending) = false;
+      - lambda: |-
+          id(window).current_operation = COVER_OPERATION_IDLE;
+          id(window).publish_state();
+
+  - id: open_motor
+    mode: restart
+    then:
+      - lambda: |-
+          id(motion_active_or_pending) = true;
+          id(next_close) = true;
+      - delay: ${reversal_deadtime}
+      - lambda: |-
+          if (${open_phase_high}) id(phase).turn_on();
+          else id(phase).turn_off();
+      - switch.turn_on: driver_sleep
+      - delay: ${wake_delay}
+      - lambda: |-
+          id(sense_count) = 0;
+          id(sense_index) = 0;
+      - switch.turn_on: enable
+      - lambda: |-
+          id(motor_enabled_at) = millis();
+          id(voltage_stop) = false;
+          id(voltage_stop_status).publish_state(false);
+          id(position_direction) = 1;
+          id(position_updated_at) = millis();
+          id(window).current_operation = COVER_OPERATION_OPENING;
+          id(window).publish_state();
+      - delay: ${open_duration}
+      - script.execute: stop_motor
+
+  - id: close_motor
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(closed_reed).state;'
+          then:
+            - lambda: |-
+                id(motion_active_or_pending) = true;
+                id(next_close) = false;
+                id(close_timeout) = false;
+            - delay: ${reversal_deadtime}
+            - if:
+                condition:
+                  lambda: 'return !id(closed_reed).state;'
+                then:
+                  - lambda: |-
+                      if (${open_phase_high}) id(phase).turn_off();
+                      else id(phase).turn_on();
+                  - switch.turn_on: driver_sleep
+                  - delay: ${wake_delay}
+                  - if:
+                      condition:
+                        lambda: 'return id(closed_reed).state;'
+                      then:
+                        - script.execute: stop_motor
+                      else:
+                        - lambda: |-
+                            id(sense_count) = 0;
+                            id(sense_index) = 0;
+                        - switch.turn_on: enable
+                        - lambda: |-
+                            id(motor_enabled_at) = millis();
+                            id(voltage_stop) = false;
+                            id(voltage_stop_status).publish_state(false);
+                            id(closing) = true;
+                        - lambda: |-
+                            id(position_direction) = -1;
+                            id(position_updated_at) = millis();
+                            id(window).current_operation = COVER_OPERATION_CLOSING;
+                            id(window).publish_state();
+                        - delay: ${close_duration}
+                        - script.execute: update_position
+                        - switch.turn_off: enable
+                        - lambda: 'id(position_direction) = 0;'
+                        - lambda: 'id(close_timeout) = true;'
+                        - script.execute: stop_motor
+                else:
+                  - script.execute: stop_motor
+
+  - id: reed_stop
+    mode: single
+    then:
+      - delay: ${reed_runon_delay}
+      - script.execute: stop_motor
