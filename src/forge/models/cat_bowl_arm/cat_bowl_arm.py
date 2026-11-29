@@ -17,7 +17,7 @@ from solid2 import (
 from forge.render import render
 
 # BOSL2 paths relative to project root (lib/BOSL2 is a git submodule)
-_bosl2_root = Path(__file__).parents[3] / "lib/BOSL2"
+_bosl2_root = Path(__file__).parents[4] / "lib/BOSL2"
 _bosl2_rounding = import_scad(_bosl2_root / "rounding.scad")
 
 # std.scad must be included (not just used) so BOSL2 constants/functions are in scope
