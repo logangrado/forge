@@ -6,6 +6,7 @@ import click
 import yaml
 from pydantic import ValidationError
 
+from forge.build import part_from_value
 from forge.enclosure import build_box, build_lid, load_config
 from forge.render import default_out_dir
 from forge.render import render as render_model
@@ -87,3 +88,27 @@ def enclosure(config_path: Path, fn: int, no_show: bool, out_dir: Path | None) -
         except (OSError, RuntimeError) as exc:
             raise click.ClickException(f"Rendering failed: {exc}") from exc
         click.echo(f"STL written to {path}")
+
+
+@main.command("build")
+@click.argument("model", callback=part_from_value)
+@click.argument("config", required=False, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--out-dir", "--out", "-o", type=click.Path(file_okay=False, path_type=Path))
+@click.option("--part", "selected")
+@click.option("--watch", "-w", "watch_mode", is_flag=True)
+@click.option("--send", type=int, hidden=True)
+def build(
+    model: Path, config: Path | None, out_dir: Path | None, selected: str | None, watch_mode: bool, send: int | None
+):
+    """Export printable parts from MODEL, optionally using a YAML CONFIG."""
+    from forge.build import run_export, watch_export
+
+    out_dir = out_dir or Path("build") / model.name / (config.stem if config else "default")
+    if watch_mode:
+        watch_export(model, config, out_dir, selected)
+    else:
+        run_export(model, config, out_dir, selected, send)
+
+
+if __name__ == "__main__":
+    main()

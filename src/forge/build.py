@@ -1,8 +1,13 @@
+import hashlib
 import importlib
 import importlib.util
+import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -11,6 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import click
+from build123d import export_stl
 from ocp_viewer import show
 from ocp_viewer.server import create_server
 from watchfiles import watch
@@ -84,6 +90,9 @@ def load_model(path: Path):
         return importlib.import_module(f"forge.models.{path.name}.build")
 
     package_name = "_forge_viewer_model"
+    for name in list(sys.modules):
+        if name == package_name or name.startswith(package_name + "."):
+            del sys.modules[name]
     init = path / "__init__.py"
     if init.is_file():
         spec = importlib.util.spec_from_file_location(package_name, init, submodule_search_locations=[str(path)])
@@ -164,6 +173,149 @@ def main(part: Path, config: Path | None, watch_mode: bool, send: int | None) ->
                 connected = False
             elif changes or not connected:
                 try_rebuild()
+                connected = True
+
+
+def export_model(model: Model, out_dir: Path, selected: str | None):
+    parts = [p for p in model.parts if selected is None or p.name == selected]
+    if not parts:
+        raise ValueError(f"Unknown part {selected!r}; available: {', '.join(p.name for p in model.parts)}")
+    for part in parts:
+        if part.name in (".", "..") or any(c in part.name for c in "/\\\0"):
+            raise ValueError(f"Unsafe part name: {part.name!r}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = out_dir / ".forge-outputs.json"
+    if manifest.is_symlink():
+        raise ValueError(f"Unsafe manifest: {manifest}")
+    if manifest.exists():
+        data = json.loads(manifest.read_text())
+        if (
+            not isinstance(data, dict)
+            or set(data) != {"forge_output_manifest", "outputs"}
+            or data["forge_output_manifest"] != 1
+            or not isinstance(data["outputs"], dict)
+            or any(
+                not isinstance(name, str)
+                or not name.endswith(".stl")
+                or any(c in name for c in "/\\\0")
+                or not isinstance(digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+                for name, digest in data["outputs"].items()
+            )
+        ):
+            raise ValueError(f"Unrecognized output manifest: {manifest}")
+        owned = data["outputs"]
+    else:
+        owned = {}
+    with tempfile.TemporaryDirectory(prefix=".forge-", dir=out_dir) as temp:
+        stage = Path(temp)
+        paths = []
+        for part in parts:
+            name = f"{part.name}.stl"
+            target = out_dir / name
+            if target.is_symlink() or (
+                target.exists()
+                and (not target.is_file() or owned.get(name) != hashlib.sha256(target.read_bytes()).hexdigest())
+            ):
+                raise ValueError(f"Refusing to overwrite unrelated file: {target}")
+            if not export_stl(part.shape, stage / name, tolerance=0.01, angular_tolerance=0.1):
+                raise ValueError(f"STL export failed for {part.name}")
+            owned[name] = hashlib.sha256((stage / name).read_bytes()).hexdigest()
+            paths.append(target)
+        (stage / manifest.name).write_text(json.dumps({"forge_output_manifest": 1, "outputs": owned}, sort_keys=True))
+        targets = paths + [manifest]
+        backups = {}
+        for index, target in enumerate(targets):
+            if target.exists():
+                backup = stage / f"backup-{index}"
+                shutil.copy2(target, backup)
+                backups[target] = backup
+        published = []
+        try:
+            for target in targets:
+                os.replace(stage / target.name, target)
+                published.append(target)
+        except OSError:
+            for target in reversed(published):
+                if target in backups:
+                    os.replace(backups[target], target)
+                else:
+                    target.unlink()
+            raise
+    return paths
+
+
+def run_export(part: Path, config: Path | None, out_dir: Path, selected: str | None, send: int | None):
+    sys.path.extend([str(part), str(part.parent)])
+    try:
+        module = load_model(part)
+        result = module.build(load_config(config, module.Config) if config else module.Config())
+        if not isinstance(result, Model):
+            raise ValueError("Model must return forge.model.Model")
+        paths = export_model(result, out_dir, selected)
+        for path in paths:
+            click.echo(path)
+        if send is not None:
+            parts = [p for p in result.parts if selected is None or p.name == selected]
+            try:
+                show(
+                    *[i.location * p.shape for p in parts for i in p.instances],
+                    names=[i.name for p in parts for i in p.instances],
+                    port=send,
+                    orbit_control=True,
+                    cursor_pivot=False,
+                )
+            except Exception as exc:
+                raise click.ClickException(f"Preview failed after STL export for {part}: {exc}") from exc
+    except click.ClickException:
+        raise
+    except Exception as exc:
+        raise click.ClickException(f"Build failed for {part}: {exc}") from exc
+    finally:
+        del sys.path[-2:]
+
+
+def watch_export(part: Path, config: Path | None, out_dir: Path, selected: str | None):
+    config = config.resolve() if config else None
+    with viewer() as (state, port):
+        wait_for_browser(state)
+        command = [
+            sys.executable,
+            "-m",
+            "forge.cli",
+            "build",
+            str(part),
+            "--out-dir",
+            str(out_dir.resolve()),
+            "--send",
+            str(port),
+        ]
+        if config:
+            command.append(str(config))
+        if selected:
+            command.extend(["--part", selected])
+
+        def rebuild():
+            try:
+                subprocess.run(command, check=True)
+            except (subprocess.CalledProcessError, OSError) as exc:
+                click.echo(f"Rebuild process failed: {exc}", err=True)
+
+        rebuild()
+        click.echo("Watching for changes; press Ctrl-C to stop.")
+        connected = True
+        for changes in watch(
+            SOURCE,
+            *([part] if not part.is_relative_to(SOURCE) else []),
+            *([config] if config else []),
+            watch_filter=lambda _change, path: path.endswith(".py") or (config is not None and Path(path) == config),
+            yield_on_timeout=True,
+            rust_timeout=1000,
+        ):
+            if state.browser is None:
+                connected = False
+            elif changes or not connected:
+                rebuild()
                 connected = True
 
 
