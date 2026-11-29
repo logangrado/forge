@@ -16,15 +16,15 @@ projects/
 ```
 
 - All geometry in `src/` uses build123d. Models do not depend on a particular project; a project selects and configures models.
-- A project directory is an entry point for live preview, printable STL export and headless image rendering. These tools use the same configured geometry, not separate model definitions.
+- Projects hold model configuration files; commands take a model and an optional config path for live preview, printable STL export and headless image rendering. These tools use the same configured geometry, not separate model definitions.
 - Preview shows parts in their assembled positions. Export produces individually named parts in print orientation; repeated assembly instances need not produce duplicate STL files.
 - A completed model has a few representative integration cases, including useful configuration variations. Tests compare generated geometry numerically with checked-in reference STLs; images are for human/agent inspection, not the primary regression oracle.
-- Agents can inspect standard isometric and X/Y/Z views, choose individual parts, and request an arbitrary camera position and target. The image tool works without an interactive browser on macOS and in the agent container.
+- A separate agent-oriented snapshot command (for example, `forge snapshot path/to/part.stl`) produces standard isometric and X/Y/Z views, individual-part views and arbitrary camera positions and targets. It runs headlessly on macOS and in the agent container; normal builds need not produce images.
 
 ## Starting point and constraints
 
 - `src/forge/models/window_controller/` already uses build123d. Its `build.py` returns six named **assembled** parts; the individual builders return separate geometry. Its Pydantic `Config` supplies defaults. `src/forge/boss.py` and `src/forge/support.py` are shared build123d utilities.
-- `src/forge/build.py` provides the live browser viewer, directory discovery and watch mode. It currently accepts a model directory, not a project configuration. Keep existing working model-directory use during migration.
+- `src/forge/build.py` provides the live browser viewer, directory discovery and watch mode. It currently accepts a model directory but not a configuration file. Keep existing working model-directory use during migration.
 - `src/forge/models/cat_bowl_arm/`, `src/forge/enclosure/`, `src/forge/render.py` and the legacy `forge` rendering commands still use SolidPython/OpenSCAD. The enclosure has a YAML configuration and its own CLI; do not overlook it when retiring the old backend.
 - `projects/window-controller/` currently contains a README, images directory and ESPHome YAML, but no project model configuration. Existing generated STLs under `build/` are ignored and are not regression references.
 - Existing tests include `tests/window_controller_v2/`, `tests/models/`, `tests/enclosure/` and shared utility/tool tests. Four known window-controller ear-fillet tests fail independently of this roadmap; preserve and track them rather than deleting or disguising them.
@@ -34,73 +34,88 @@ projects/
 
 These are starting points for implementation, not a mandate to create a general plugin framework.
 
-1. **Project definition.** Add a small project entry point that identifies the model and its validated configuration. Prefer a Python project definition initially, reusing existing Pydantic configs and avoiding a new configuration language; decide its precise filename and public shape during stage 1. It must support defaults and explicit variations such as the two window-controller shelf positions. Keep model configuration independent of the project directory.
-2. **Named parts and placements.** A model exposes identifiable printable parts and enough placement information to create the assembled view from the same shapes. Each part has a stable name, print placement and one or more assembly instances with stable identifiers. Define units and coordinate conventions; do not derive print orientation by guessing from an assembled shape. A minimal typed return value is preferable to a parallel name list, but keep the public interface small.
-3. **Selection.** Tools accept a project directory and optionally a part or instance; unknown names produce an actionable error. Keep existing model-directory discovery, including external paths, unless a replacement with equivalent capabilities is explicitly agreed. Clearly distinguish an STL for a printable part from an image of an assembled instance.
-4. **Outputs.** Use predictable, documented paths below ignored `build/`; report every written file. Selective runs must not silently erase unrelated outputs. Specify what happens when an output already exists before implementing the commands.
-5. **Regression metric.** Compare reference and generated surfaces in both directions in the same coordinate system, with deterministic tessellation and a documented tolerance in millimetres. Check both generated solid validity and reference/generated mesh validity as appropriate. A finite mesh or sampled-distance comparison can miss small features: specify its sampling/resolution limits, validate it against deliberately altered parts, and do not claim it proves exact equality.
+1. **Model and configuration.** Use `uv run forge build MODEL [CONFIG]`: the model is required; the optional YAML configuration is validated by the model's Pydantic schema, and omission uses model defaults. Projects keep their configuration files and document which model to use; no project-specific Python entry point is required. Variants can use separate YAML files.
+2. **Model directory contract.** Each model directory contains a `build.py` exporting a Pydantic `Config` class with defaults and `build(config: Config) -> Model`. `Model` is a shared Forge type containing named printable parts. Each part has a stable unique name, a non-empty valid build123d `Part` in print orientation, and one or more assembly instances. Each instance has a unique name and a build123d `Location` that transforms the printable shape into its assembled position; a standalone part uses an identity placement. Dimensions are in millimetres. `config.py` and individual builders are conventional but not required. The viewer applies instance locations; STL export writes one file per printable part. Instance count indicates the number needed for the assembly. This replaces the current parallel `PART_NAMES` and assembled-shapes tuple.
+3. **Selection.** Tools accept a model and optional configuration, and optionally a part or instance; unknown names produce an actionable error. Keep existing model-directory discovery, including external paths, unless a replacement with equivalent capabilities is explicitly agreed. Clearly distinguish an STL for a printable part from an image of an assembled instance.
+4. **CLI and outputs.** `forge build MODEL [CONFIG]` accepts `--out-dir`, `--out` or `-o` for output location and `--watch` or `-w` for live rendering. A normal build exports STLs. Provided export is cheap enough not to disrupt iteration, watch mode updates the viewer and regenerates STLs from the same rebuild; measure this on representative models and discuss alternatives if slow. Default output is `build/<model>/<config-name>/`, using `default` when CONFIG is omitted; `--out-dir` overrides it. A successful build replaces the files it generates, reports them, and leaves unrelated outputs alone. Use temporary files so a failed build does not replace last successful STLs.
+5. **Regression metric.** Each case compares one printable part and configuration against a committed reference STL in print coordinates. Compare reference and generated surfaces in both directions, with deterministic tessellation and a documented tolerance in millimetres. Report the maximum measured difference and tolerance on failure. Check both generated solid validity and reference/generated mesh validity as appropriate. A finite mesh or sampled-distance comparison can miss small features: specify its sampling/resolution limits, validate it against deliberately altered parts, and do not claim it proves exact equality.
 
 ## Work packages
 
-### 1. Establish project and model contract
+The migration order is **model integration baselines first, common-code tests second, then build123d conversion**. Do not adapt geometry, remove the legacy backend, or regenerate references to make a conversion pass. Toolchain work follows the same contract and may proceed when its prerequisites are ready.
+
+### 1. Establish integration tests against the existing implementations
 
 **Work**
-- Inventory the current window-controller builders, coordinate systems, named assembly instances and project-specific values. Identify which shapes can be exported directly and which need explicit print transforms.
-- Define the project-loading and named-part interfaces above; validate configuration through the existing Pydantic models. Provide actionable errors for missing projects, invalid configuration and duplicate or unknown names.
-- Add a window-controller project definition and adapt its existing model without changing geometry or removing model-directory use. Represent the bracket, coupling and two foot instances explicitly; preserve all six existing preview positions.
-- Document the project definition and how to add a model or a configuration variation. Do not build a registry or configurable framework beyond what these use cases require.
+- Inventory each existing model and printable output, including the OpenSCAD cat-bowl arm and enclosure box/lid, and the build123d window-controller parts. Identify their current entry points, configurations, output orientation and supported variations.
+- Implement reusable comparison helpers such as `assert_stl_equal(actual, expected)`. Generate actual STL geometry using each model's **current** backend; do not require the new model contract or migrate models to capture their baseline.
+- Choose and document the comparison algorithm, tessellation and tolerance after measuring representative outputs. Check both surfaces in both directions, report measured differences, reject empty or invalid meshes, and document sampling and feature-detection limits. Discuss any new dependency before adding it.
+- Test the helper with equivalent geometry with different triangulation, translation, additions, removals, holes and invalid or empty inputs. It must fail for representative regressions in either direction.
+- Check in reference STLs for each model's outputs, plus a few meaningful configuration variations where supported. Cases live under `tests/models/`; each identifies its part, config and reference. Confirm the reference and current result use the same units and print orientation.
+- Add an explicit reference-generation/update command. Normal tests never rewrite references; reference changes require review and a reason in the commit.
 
 **Acceptance**
-- The current window-controller assembly has the same named parts, placements and dimensions with the default config, and changing a project parameter changes the intended part.
-- Public-contract tests cover a project, a non-default configuration, selection and invalid inputs. Existing viewer and model tests continue to work, aside from independently documented failures.
+- All newly added reference integration tests pass against the existing models before conversion. Deliberate representative geometry changes fail; tests do not depend on STL byte ordering.
+- Document any model that cannot be baselined, why, and the proposed resolution before migrating it. Keep the four pre-existing window-controller ear-fillet failures visible and distinguish them from the new baseline suite.
 
-### 2. Connect preview and STL export
+### 2. Test existing common code
 
 **Work**
-- Route project preview through the shared contract while retaining interactive viewing, fresh rebuilds, reconnect behavior and watching the project config as well as model/shared source. Retain current explicit model-directory preview during the transition.
-- Add an STL export command for a project: all printable parts or a selected part, named deterministically. Apply explicit print placements, not assembly placements; preserve the existing model builders' geometry and avoid exporting duplicate copies solely because an assembly has repeated instances.
-- Expose and document tessellation settings and units. Fail clearly on invalid parts, unknown selections and failed writes. Document output paths and overwrite behavior.
+- Inventory the shared geometry, configuration and tooling code under `src/forge/`, including the legacy rendering/enclosure paths and existing build123d utilities. Review the tests already covering their public behavior.
+- Add focused unit tests where they close meaningful gaps in common behavior, using the current implementation. Cover representative successes, invalid input and relevant boundaries rather than exhaustively testing implementation details.
+- Run the model reference suite as well, so the baseline continues to protect behavior when shared code changes. Keep existing valuable behavioral tests unless a specific replacement is agreed.
 
 **Acceptance**
-- Exercise preview through the real viewer transport and confirm edits to project config and source trigger rebuilds. Run it on macOS as well as in the agent environment when available.
-- Export the window-controller parts, reload the STLs and check names, non-empty geometry, dimensions and print orientation. Verify selection and error cases, and confirm preview and export reflect the same non-default config.
+- New common-code tests and all stage 1 reference cases pass on the pre-migration implementation. Record existing unrelated failures separately; do not suppress or delete them.
 
-### 3. Add headless image views
+### 3. Define the contract and migrate models to build123d
 
 **Work**
-- Evaluate the smallest viable rendering approach for PNGs from STL meshes on both macOS and the container; report dependency, headless execution and maintenance tradeoffs before adding a dependency. Do not require OpenSCAD merely to view build123d output.
-- Provide standard isometric and X/Y/Z views, arbitrary camera position and target, predictable framing, and a way to render an individual part. Define coordinate and camera conventions, background, resolution and output names. Support assembled views with distinguishable parts when the input carries placement/color information; standalone STL is a single mesh.
-- Ensure output is actually inspectable: enough contrast, visible features and preferably edge definition, with no browser or physical display required. Accept paths to exported STLs as well as configured project parts without maintaining separate geometry builders.
+- Implement the agreed `build.py` contract and YAML-to-Pydantic configuration loading. Define the shared named-part and assembly-instance types, units, error messages and print-to-assembly locations; avoid a registry or framework beyond these requirements.
+- Adapt the existing build123d window controller first without changing geometry. Preserve all six assembled instances and the correct print orientations, including one printable foot with two instances. Add project YAML configurations, including meaningful shelf variations, and document use.
+- Convert remaining models one at a time, using their **existing stage 1 reference STLs** as the acceptance baseline. Preserve the enclosure's configuration and box/lid behavior unless a specific change is agreed. Preserve supported variations and outputs.
+- Run common-code and model integration tests throughout. Investigate any regression; do not silently relax tolerance or replace reference files. Discuss intentional geometry or behavior changes and review reference updates separately.
+- Document how to add a model, configure a project and define assembly instances. Preserve working legacy entry points while their replacements are being built.
 
 **Acceptance**
-- Generate and inspect real PNGs for a window-controller assembly and an isolated part, including an arbitrary angle that reveals an otherwise hidden feature. Check valid images, deterministic naming, invalid inputs and camera errors. Verify both target environments or explicitly record which one remains unverified.
+- Each converted model implements the contract and passes its existing reference cases and relevant common-code tests. Default and non-default configs work; window-controller assembled placements and print outputs remain correct.
+- Any intentional difference has explicit approval, documented rationale and a separately reviewable reference update.
 
-### 4. Establish reference STL regression tests
+### 4. Unify live preview and STL export
 
 **Work**
-- Choose and document mesh comparison tooling and tolerance after measuring tessellation error and costs on representative parts; discuss any new dependency first. Compare in both directions, detect invalid/empty output, and report useful error measurements and the failing reference path.
-- Define a stable fixture layout under `tests/models/`: reference STLs, case configurations and expected printable part names. Keep a few cases per completed model rather than reproducing every feature-level test.
-- Add a deliberate reference-generation/update procedure with reviewable diffs and images or measurements to explain intended geometry changes. Never update references automatically as part of a passing test.
-- Test the comparator itself with identical geometry triangulated differently and with controlled translations, missing material, added material, holes and invalid/empty meshes. Establish which minimum feature sizes and differences the selected approach can reliably detect.
-- Add representative window-controller part references and a small number of meaningful configuration variations. Retain important existing behavioral tests until their coverage is intentionally replaced; keep the known ear failures visible.
+- Implement `forge build MODEL [CONFIG]`, with the agreed output directory and watch options. Load short model names and explicit directories, including external paths; validate YAML with the selected model's `Config`.
+- Preview assembled instances using the contract. Preserve interactive viewing, fresh rebuilds and reconnect behavior; watch the supplied config as well as model/shared source.
+- Export named printable parts from the same configured build, in print orientation, once per part even when the assembly has multiple instances. Support selecting a part and report clear input and write errors.
+- Benchmark STL export on representative models. If cheap enough, each successful watch rebuild updates both viewer and STLs. Publish outputs safely, retain the last successful STLs after a failed build and do not delete unrelated files.
+- Retain the working model-directory viewer and legacy commands until replacements have been validated.
 
 **Acceptance**
-- Tests pass when geometry is equivalent within the documented tolerance and fail for representative unintended changes in either direction. Running the suite does not rewrite references. References and test configuration can be understood and regenerated by another agent.
+- Default and explicit configs produce consistent preview and export geometry; selection, output paths, overwrite, failed builds and invalid input behave as documented.
+- Exercise the viewer through real transport and verify source/config changes trigger rebuilding. Reload exported STLs and check part names, non-empty geometry and print orientations. Test on macOS and in the container, recording any environment not yet verified.
 
-### 5. Migrate the remaining OpenSCAD models
+### 5. Add headless image views for agents
 
 **Work**
-- Inventory each remaining OpenSCAD model, shared library and command, including the cat-bowl arm and parameterized enclosure. Identify source assets, supported configs, output geometry and existing tests before changing them.
-- Convert one model at a time to the common build123d contract. For the enclosure, preserve its configuration and box/lid behavior or explicitly agree on a migration path; do not assume a window-controller-specific project structure covers it.
-- Compare representative old and new outputs numerically and visually; investigate meaningful differences rather than blindly updating references. Add a few reference cases when each converted model is complete and document any intentionally changed behavior.
-- Once every supported workflow has a verified replacement, remove obsolete SolidPython/OpenSCAD code, commands and dependencies; update documentation and tests. Preserve history in git rather than maintaining duplicate backends indefinitely.
+- Evaluate a minimal headless PNG rendering approach for STL meshes on macOS and in the container; discuss dependency and maintenance tradeoffs before adding a dependency. Do not require OpenSCAD merely to view build123d output.
+- Provide a separate agent-oriented snapshot command for STL files and configured model parts. Support isometric and X/Y/Z views, arbitrary camera position and target, predictable framing and individual-part selection. Support assembled views with distinguishable parts when placement information is available; standalone STL is a single mesh.
+- Define coordinate and camera conventions, resolution and output names. Use sufficient contrast and visible edges where practical; require neither a browser nor a physical display.
 
 **Acceptance**
-- Every retained model and project builds and exports via the new toolchain. No production code under `src/` requires SolidPython or OpenSCAD, and removal does not strand an existing documented configuration or workflow.
+- Generate and inspect real PNGs for an assembly and isolated part, including an arbitrary view that reveals an otherwise hidden feature. Validate image files, naming and camera/input errors. Verify both target environments or state which remains unverified.
+
+### 6. Remove the legacy backend
+
+**Work**
+- After all retained models and workflows pass their baseline and common-code tests on build123d, remove obsolete SolidPython/OpenSCAD code, legacy commands and dependencies. Update documentation and tests; retain history in git, not a parallel backend.
+- Ensure existing supported project configurations have a documented path to the new commands. The final CLI does not retain legacy commands.
+
+**Acceptance**
+- All retained models build through the new toolchain and their integration references pass. No production code under `src/` requires SolidPython or OpenSCAD; legacy commands are gone and no supported configuration is silently stranded.
 
 ## Decisions to settle before the relevant work
 
-- **Stage 1:** exact project definition and part/instance interface; whether project variants are named configurations or separate project files; output overwrite behavior.
-- **Stage 3:** rendering backend, dependency and supported camera/edge controls, after a small proof of concept on both platforms.
-- **Stage 4:** comparison algorithm, tessellation, tolerance, feature-detection limits and reference storage/update workflow, based on measured examples rather than guessed defaults.
-- **Stage 5:** model-by-model compatibility and disposition of old CLI commands and enclosure YAML; agree on any intentional geometry changes before accepting them.
+- **Stage 1:** comparison algorithm, tessellation, tolerance, feature-detection limits and tooling, based on measured examples. Reference updates are explicit and separately reviewed.
+- **Stage 4:** measure whether STL export in watch mode is fast enough for iteration.
+- **Stage 5:** rendering backend, dependency and camera/edge controls, after a small proof of concept on both platforms.
+- **During migration:** discuss any intentional geometry differences or necessary configuration changes before accepting them.

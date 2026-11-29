@@ -6,8 +6,13 @@
 
 ## Agreed Plan
 
-1. Record the agreed Forge end state and staged migration in `docs/forge-roadmap.md`.
-2. Preserve the existing historical root `plan.md`.
+1. Establish numerical reference-STL integration tests against the existing implementations.
+2. Add focused tests for existing common code.
+3. Migrate models to the agreed build123d contract against unchanged references.
+4. Unify preview and STL export; add agent-oriented headless image rendering.
+5. Remove legacy commands and the OpenSCAD backend after replacements are validated.
+
+See `docs/forge-roadmap.md` for work packages, acceptance criteria and decisions to resolve at each stage.
 
 ## Progress Log
 
@@ -20,7 +25,7 @@
 - Exported one-off panel variants with shelf positions 42.5 mm and 40 mm under `build/window_controller_v2/`; these outputs are git-ignored.
 - Created a public-facing project page and images directory; moved the user's ESPHome YAML alongside it unchanged. No secrets file was created.
 - Removed the viewer's model allowlist: model directories are discovered by path, with cwd-first bare names and fallback to `src/forge/models/`; external directories are watched too. Updated imports and documentation after the user's `window_controller` rename. 18 viewer/build tests pass; the broader focused run has 246 passes and the four known ear-fillet failures.
-- Expanded `docs/forge-roadmap.md` into a proposed phased architecture and execution plan for user critique; retained the historical root `plan.md`. No roadmap implementation is approved yet.
+- User approved the tests-first Forge roadmap in `docs/forge-roadmap.md`. Reference comparison and rendering backends remain decisions for their respective stages; no migration work has started.
 
 ## Summary
 
