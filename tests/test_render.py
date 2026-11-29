@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from OCP.RWStl import RWStl
 from solid2 import cube
 
 from forge.render import _project_root, default_out_dir, render
@@ -31,6 +32,14 @@ def test_render_writes_scad_and_returns_stl_path(tmp_path):
     assert args[0] == "openscad"
     assert str(stl_path) in args
     assert str(scad_path) in args
+
+
+def test_render_exports_cube_with_expected_stl_bounds(tmp_path):
+    stl = render(cube([1, 2, 3]), "cube", out_dir=tmp_path / "nested", show=False)
+    mesh = RWStl.ReadFile_s(str(stl))
+    vertices = [mesh.Node(i).Coord() for i in range(1, mesh.NbNodes() + 1)]
+    bounds = [(min(axis), max(axis)) for axis in zip(*vertices, strict=True)]
+    assert bounds == [(0.0, 1.0), (0.0, 2.0), (0.0, 3.0)]
 
 
 def test_render_raises_on_openscad_failure(tmp_path):

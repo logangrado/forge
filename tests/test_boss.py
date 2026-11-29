@@ -16,6 +16,12 @@ def test_wall_connected_boss_has_straight_web_and_round_end(side, angle):
     assert web.is_valid and boss.is_valid and len(boss.solids()) == 1
 
 
+def test_wall_connected_boss_on_wall_needs_no_web():
+    cylinder = Cylinder(2, 6)
+    boss, web = wall_connected_boss(cylinder, Plane.YZ)
+    assert (web, boss.volume, boss.is_valid) == (None, pytest.approx(cylinder.volume), True)
+
+
 def test_wall_connected_boss_rejects_unsupported_geometry():
     with pytest.raises(ValueError, match="cylinder"):
         wall_connected_boss(Sphere(2), Plane.YZ)

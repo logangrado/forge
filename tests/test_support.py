@@ -69,6 +69,17 @@ def test_rejects_nonvertical_wall_and_vertical_cylinder():
         wall_support(boss, Plane.XZ)
 
 
+@pytest.mark.parametrize("angle", [0, 90, -1, 91])
+def test_support_rejects_angles_outside_open_interval(angle):
+    with pytest.raises(ValueError, match="angle"):
+        wall_support(Pos(3, 0, 0) * Box(2, 2, 2), Plane.YZ, angle)
+
+
+def test_support_rejects_feature_entirely_outside_wall():
+    with pytest.raises(ValueError, match="interior"):
+        wall_support(Pos(-2, 0, 0) * Box(2, 2, 2), Plane.YZ)
+
+
 def test_rejects_unsupported_feature_shape():
     with pytest.raises(ValueError, match="shape"):
         wall_support(Sphere(2), Plane.XZ, 45)
