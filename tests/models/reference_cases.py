@@ -6,8 +6,10 @@ from tempfile import TemporaryDirectory
 from build123d import export_stl
 
 from forge.enclosure import EnclosureConfig, build_box, build_lid, load_config
-from forge.models.cat_bowl_arm.cat_bowl_arm import SCAD_INCLUDES, Params
-from forge.models.cat_bowl_arm.cat_bowl_arm import build as build_cat
+from forge.models.cat_bowl_arm.build import Config as CatConfig
+from forge.models.cat_bowl_arm.build import build as build_cat
+from forge.models.cat_bowl_arm.cat_bowl_arm import SCAD_INCLUDES
+from forge.models.cat_bowl_arm.cat_bowl_arm import build as build_legacy_cat
 from forge.models.window_controller.bracket import build_bracket
 from forge.models.window_controller.config import Config
 from forge.models.window_controller.coupling import build_coupling
@@ -34,11 +36,22 @@ CASES = (
 )
 
 
+def generate_actual(case: str, out: Path) -> None:
+    if case.startswith("cat_"):
+        config = CatConfig(arm_nub_center_x=62) if case == "cat_long_arm" else CatConfig()
+        model = build_cat(config)
+        shapes = [part.shape.moved(instance.location) for part in model.parts for instance in part.instances]
+        assembled = shapes[0].fuse(*shapes[1:])
+        export_stl(assembled, out, tolerance=0.01, angular_tolerance=0.1)
+    else:
+        generate(case, out)
+
+
 def generate(case: str, out: Path) -> None:
     if case.startswith("cat_"):
-        params = Params(arm_nub_center_x=62) if case == "cat_long_arm" else Params()
+        config = CatConfig(arm_nub_center_x=62) if case == "cat_long_arm" else CatConfig()
         with TemporaryDirectory() as tmp:
-            result = render(build_cat(params), "cat", out_dir=Path(tmp), show=False, includes=SCAD_INCLUDES)
+            result = render(build_legacy_cat(config), "cat", out_dir=Path(tmp), show=False, includes=SCAD_INCLUDES)
             out.write_bytes(result.read_bytes())
     elif case.startswith("enclosure_"):
         config = load_config(ROOT / "config/air_exchanger.yaml")

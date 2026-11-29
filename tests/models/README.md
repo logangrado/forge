@@ -4,14 +4,15 @@ Run `uv run pytest -q tests/models/test_references.py tests/models/test_stl_equa
 Update references only deliberately, after reviewing the geometry change and recording
 its reason in the commit: `uv run python -m tests.models.reference_cases`. This
 command overwrites every reference; tests themselves write only to pytest temporary
-directories. OpenSCAD and the pinned BOSL2 submodule are required. All dimensions
+directories. Cat reference regeneration uses the legacy OpenSCAD model, while tests
+compare the assembled build123d parts. OpenSCAD and the pinned BOSL2 submodule are required. All dimensions
 are millimetres; files retain the builders' coordinates, without alignment or scaling.
 
 ## Inventory
 
 | References | Source and configuration | Orientation |
 | --- | --- | --- |
-| `cat_default`, `cat_long_arm` | `cat_bowl_arm.build(Params())`; long arm sets `arm_nub_center_x=62` | Existing combined export, including the nub below Z=0. Source says print the nub separately, but exposes only the combined output; separate print-ready nub and arm are not baselined. |
+| `cat_default`, `cat_long_arm` | Legacy combined OpenSCAD export; long arm sets `arm_nub_center_x=62` | Assembly baseline with the spacing nub below Z=0. Build123d supplies a flat-bottomed arm and a separate flat-bottomed nub; its nub instance translates down by `spacing_nub_h` to reconstruct the baseline. |
 | `enclosure_box`, `enclosure_lid` | `build_box` / `build_lid`, `config/air_exchanger.yaml` | Existing export: box bottom at Z=0; lid flat at Z=0. |
 | `enclosure_box_chamfered` | Same YAML, edges changed from rounded to chamfered (size 2 mm) | Existing box coordinates. |
 | `enclosure_lid_unregistered` | Same YAML, lid registration removed | Existing lid coordinates. |
@@ -20,8 +21,13 @@ are millimetres; files retain the builders' coordinates, without alignment or sc
 
 The current window assembly builder returns six assembled shapes, not print-oriented
 outputs; these tests intentionally use the five individual print builders instead.
-Cat and enclosure use the existing OpenSCAD renderer with `$fn=64`; window parts use
-build123d STL export with linear tolerance 0.01 mm and angular tolerance 0.1 rad.
+Cat references were generated with the existing OpenSCAD renderer and `$fn=64`;
+cat actuals and window parts use build123d STL export with linear tolerance 0.01 mm
+and angular tolerance 0.1 rad. Enclosure continues to use OpenSCAD. The cat model's
+legacy `cat_bowl_arm.py` entry point remains available during the transition. Both
+printable shapes retain the hinge hole, and their assembled union is compared to the
+combined reference. The build123d builder rejects nonpositive `arm_corner_r`: zero caused a CGAL assertion and a
+partial model in the legacy renderer, and negative radii were invalid.
 
 ## Comparison and limits
 
