@@ -1,6 +1,6 @@
 # Window controller
 
-This project opens a casement window remotely to ventilate a 3D printer. It combines an ESP controller and motor driver with a 3D-printed enclosure and motor mount, and integrates with Home Assistant through ESPHome. The device has been printed, assembled and put to work.
+This project opens a casement window remotely to ventilate a 3D printer. A Home Assistant automation opens the window and starts the fan when a print begins, eliminating a trip downstairs. The controller combines an ESP and motor driver with a 3D-printed enclosure and motor mount, and integrates through ESPHome. The device has been printed, assembled and put to work.
 
 ![Rendered window controller assembly](images/assembly.png)
 
