@@ -1,60 +1,36 @@
-# Grado's 3d modeling library
+# Forge
 
-Current project: [window controller](projects/window-controller/README.md). Other
-projects: [air exchanger](projects/air-exchanger/README.md) and [cat bowl arm](projects/cat-bowl-arm/README.md).
+Forge is a Python CAD workspace for designing and exporting parametric 3D-printable parts with [build123d](https://build123d.readthedocs.io/). Build named STL parts, inspect assemblies in a live viewer, or generate headless snapshots.
 
-## Development setup
+## Featured: window controller
 
-After cloning, install the git pre-commit hook to run ruff on staged files:
+A motorized casement-window opener for ventilating a 3D printer, with an ESP-based controller and Home Assistant integration. The project has been printed, assembled and put to work; the image below is a render of the current repository model, not a photograph.
 
-```
-make install-hooks
-```
+![Rendered window controller assembly](projects/window-controller/images/assembly.png)
 
-## Build and preview
+[Explore the window controller](projects/window-controller/README.md)
 
-The `window_controller` pilot is a configurable window-controller housing and flat panel;
-edit `src/forge/models/window_controller/config.py` to change its dimensions.
-Models use build123d; the supported commands are `forge build` and `forge snapshot`.
+## Projects
 
-The nested config uses mm and degrees. Housing width and slope determine panel
-width and length; shared interface patterns determine mating hole centers. Motor
-bolt offsets are relative to the shaft; shelf coordinates are panel-local.
-Housing short height 15 and angle 45 preserve the current v2 body; v1 uses
-15 and 47. Other defaults follow the v1 fitting prototypes. The motor envelope
-is approximate; shaft and crank socket profiles are provisional gauge assumptions,
-not verified measurements (the 12 mm shelf opening is not the shaft diameter).
-The 3.4 mm shelf holes are screw clearances, not measured motor thread sizes;
-the 12 mm motor projection is an estimate, not an established flat length.
-The body includes two integral ears, four blind panel pilots and two rear
-restraint attachment holes. The panel has four through clearance holes and an
-upright motor shelf with openings and a gusset. The assembly view also shows
-the restraint bracket, two feet and coupling as separate parts.
-Housing interface checks do not establish physical fit, strength or safety;
-this is a provisional unpowered fitting prototype, not validated for powered use.
+- [Window controller](projects/window-controller/README.md) — enclosure and motor mount for a remote window opener.
+- [Air exchanger](projects/air-exchanger/README.md) — an example configuration for the reusable enclosure model.
+- [Cat bowl arm](projects/cat-bowl-arm/README.md) — a hinged arm for a raised bowl.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on macOS,
-then from the repository terminal (or an Emacs shell), run:
+## Get started
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.12 or newer, then from the repository root:
 
 ```sh
-uv run forge build window_controller            # export printable parts
-uv run forge build src/forge/models/window_controller  # model directory
-uv run forge build window_controller -w         # live preview and export
+uv sync
+uv run forge build window_controller -o /tmp/forge-window-build
+uv run forge build window_controller -w -o /tmp/forge-window-build
+uv run forge snapshot window_controller -o /tmp/forge-window-snapshots
 ```
 
-The part argument must be given explicitly: either the short name or an
-ordinary path to the part directory (relative or absolute, trailing slash
-optional), so shell path completion works as usual in zsh and Emacs vterm
-with no special setup. A bare name selects a matching directory in the current
-working directory first; otherwise it resolves under `src/forge/models`.
-A trailing slash makes it an explicit path in the current directory, even if
-it does not exist.
+The first build exports printable STLs. Watch mode opens the interactive assembly viewer and rebuilds on changes; leave it running and press Ctrl-C to stop. Snapshot generates isometric and axis views as PNGs without a browser. Choose fresh output directories for these examples; snapshot refuses to overwrite existing images unless `--overwrite` is supplied. Models can also be selected by directory path, and `forge snapshot` accepts an STL path.
 
-A normal build exports STL files. Watch mode starts a local viewer; keep
-the command running while viewing, and press Ctrl-C to close the server. The
-viewer supports interactive rotation and zoom. Watch mode starts a fresh build after each change and
-keeps watching after build errors; it rebuilds after the browser reconnects.
-Python changes under `src/forge` and the selected part directory trigger a rebuild. See the [project guide](projects/window-controller/README.md) for configuration.
+See the [model and CLI guide](docs/model-contract.md) for configuration, output handling and more options.
 
-For the enclosure example, run `uv run forge build enclosure projects/air-exchanger/config.yaml`.
-For headless images, run `uv run forge snapshot build/window_controller/default/foot.stl`.
+## Tests
+
+Run `uv run pytest` for the full geometry suite, which can take several minutes. Four known tests for the window controller's ear-root fillets currently fail.
