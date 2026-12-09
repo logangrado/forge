@@ -2,10 +2,7 @@ import pytest
 from build123d import Location, Pos, export_stl
 
 from forge.models.cat_bowl_arm.build import Config, build
-from forge.models.cat_bowl_arm.cat_bowl_arm import SCAD_INCLUDES
-from forge.models.cat_bowl_arm.cat_bowl_arm import build as legacy_build
-from forge.render import render
-from tests.models.reference_cases import REFERENCES
+from tests.models.reference_cases import CAT_ADDITIONAL, REFERENCES, cat_config
 from tests.models.stl_equal import assert_stl_equal
 
 
@@ -39,19 +36,18 @@ def test_parts_are_print_oriented_and_assemble_with_continuous_hinge_hole(config
     assert [arm.shape.is_inside((1.5, 0, 0.5)), nub.shape.is_inside((1.5, 0, config.spacing_nub_h / 2))] == [True, True]
 
 
-@pytest.mark.parametrize(
-    "config",
-    [
-        Config(chamfer=0),
-        Config(arm_l_outer_r=0),
-        Config(base_diameter=34, hinge_post_h=16, arm_width=6, spacing_nub_h=4, hinge_post_hole_d=2.6),
-    ],
-)
-def test_additional_configurations_match_legacy_geometry(config, tmp_path):
-    expected = render(legacy_build(config), "legacy", out_dir=tmp_path, show=False, includes=SCAD_INCLUDES)
-    actual = tmp_path / "actual.stl"
-    export_stl(assembled(build(config)), actual, tolerance=0.01, angular_tolerance=0.1)
-    assert_stl_equal(actual, expected)
+@pytest.mark.parametrize("case", CAT_ADDITIONAL)
+def test_additional_configurations_produce_valid_connected_parts(case, tmp_path):
+    config = cat_config(case)
+    model = build(config)
+    assert [(part.name, part.shape.is_valid, len(part.shape.solids())) for part in model.parts] == [
+        ("arm", True, 1),
+        ("spacing_nub", True, 1),
+    ]
+    assert model.parts[1].shape.bounding_box().size.Z == pytest.approx(config.spacing_nub_h)
+    actual = tmp_path / f"{case}.stl"
+    export_stl(assembled(model), actual, tolerance=0.01, angular_tolerance=0.1)
+    assert_stl_equal(actual, REFERENCES / f"{case}.stl")
 
 
 @pytest.mark.parametrize("radius", [0, -1])

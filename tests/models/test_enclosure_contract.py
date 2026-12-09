@@ -2,12 +2,11 @@ import pytest
 from build123d import Location, Pos, Rot, export_stl
 from pydantic import ValidationError
 
-from forge.enclosure import EnclosureConfig, build_box, build_lid
 from forge.model import load_config
 from forge.models.enclosure.build import Config, build
-from forge.render import render
-from tests.enclosure.conftest import config as enclosure_config
-from tests.models.reference_cases import REFERENCES
+from forge.models.enclosure.schema import EnclosureConfig
+from tests.models.enclosure.conftest import config as enclosure_config
+from tests.models.reference_cases import REFERENCES, additional_enclosure_config
 from tests.models.reference_cases import enclosure_config as reference_config
 from tests.models.stl_equal import assert_stl_equal
 
@@ -67,26 +66,20 @@ def test_parts_print_flat_and_registered_lid_assembles_without_intersection(styl
         ] == [True, True]
 
 
-@pytest.mark.parametrize(
-    "style,size,registration",
-    [
-        ("ROUNDED", 0, None),
-        ("CHAMFERED", 1, dict(depth=2, thickness=1.2, clearance=0.25)),
-    ],
-)
-def test_varied_cutouts_and_mounts_match_legacy(style, size, registration, tmp_path):
-    mount = dict(x=50, y=40, screw_diameter=2, height=5, wall_thickness=1, pilot_allowance=0.3, pilot_depth=6)
-    cutouts = [
-        dict(wall=wall, x=40, y=15, width=6, height=4, alignment="CENTER")
-        for wall in ("FRONT", "BACK", "LEFT", "RIGHT")
-    ]
-    c = enclosure_config(edge_style=style, edge_size=size, registration=registration, mounts=[mount], cutouts=cutouts)
-    parts = {part.name: part for part in build(c).parts}
-    for name, legacy in [("box", build_box), ("lid", build_lid)]:
-        expected = render(legacy(c), f"legacy_{name}", out_dir=tmp_path, show=False)
-        actual = tmp_path / f"actual_{name}.stl"
-        export_stl(parts[name].shape, actual, tolerance=0.01, angular_tolerance=0.1)
-        assert_stl_equal(actual, expected)
+@pytest.mark.parametrize("case", ["varied_rounded", "varied_chamfered"])
+def test_varied_cutouts_and_mounts_are_present(case, tmp_path):
+    c = additional_enclosure_config(case)
+    parts = {part.name: part.shape for part in build(c).parts}
+    assert set(parts) == {"box", "lid"}
+    for name, shape in parts.items():
+        actual = tmp_path / f"{name}.stl"
+        export_stl(shape, actual, tolerance=0.01, angular_tolerance=0.1)
+        assert_stl_equal(actual, REFERENCES / f"enclosure_{case}_{name}.stl")
+    box = parts["box"]
+    assert [
+        box.is_inside(point)
+        for point in [(40, 1, 15), (60, 79, 15), (1, 40, 15), (99, 40, 15), (50, 40, 6), (51.5, 40, 6)]
+    ] == [False, False, False, False, False, True]
 
 
 def test_config_validation_and_build_revalidate_mutated_values():
@@ -116,27 +109,18 @@ def test_registration_accepts_thickness_near_interior_width_limit():
     assert len(lid.solids()) == 1
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [
-        dict(wall_thickness=4, registration=dict(depth=2, thickness=1.2, clearance=0.25)),
-        dict(width=17, registration=dict(depth=2, thickness=6.24, clearance=0.25)),
-        dict(width=17.21, registration=dict(depth=2, thickness=1.2, clearance=0.6)),
-        dict(
-            wall_thickness=6,
-            floor_thickness=3,
-            lid_thickness=6,
-            lid_screw_diameter=1,
-            edge_size=3,
-            registration=dict(depth=2, thickness=1.2, clearance=0.25),
-        ),
-    ],
-)
-def test_registration_boundary_geometry_matches_legacy(changes, tmp_path):
-    c = enclosure_config(**changes)
+@pytest.mark.parametrize("case", ["boundary_wall", "boundary_width", "boundary_clearance", "boundary_thick"])
+def test_registration_boundary_geometry_is_connected(case, tmp_path):
+    c = additional_enclosure_config(case)
     parts = {part.name: part for part in build(c).parts}
-    for name, legacy in [("box", build_box), ("lid", build_lid)]:
-        expected = render(legacy(c), f"legacy_{name}", out_dir=tmp_path, show=False)
-        actual = tmp_path / f"actual_{name}.stl"
-        export_stl(parts[name].shape, actual, tolerance=0.01, angular_tolerance=0.1)
-        assert_stl_equal(actual, expected)
+    assert [(name, part.shape.is_valid, len(part.shape.solids())) for name, part in parts.items()] == [
+        ("box", True, 1),
+        ("lid", True, 1),
+    ]
+    for name, part in parts.items():
+        actual = tmp_path / f"{name}.stl"
+        export_stl(part.shape, actual, tolerance=0.01, angular_tolerance=0.1)
+        assert_stl_equal(actual, REFERENCES / f"enclosure_{case}_{name}.stl")
+    assembled_lid = parts["lid"].shape.moved(parts["lid"].instances[0].location)
+    overlap = parts["box"].shape & assembled_lid
+    assert overlap is None or overlap.volume == pytest.approx(0, abs=1e-7)

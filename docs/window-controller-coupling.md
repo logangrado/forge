@@ -1,5 +1,7 @@
 # Window controller slip-on coupling
 
+> Historical v1 design: the commands and models below have been removed. See the [current project guide](../projects/window-controller/README.md).
+
 A single part joins the opposed, coaxial shafts. Before installation it slips
 onto both shafts with no screws, leaving clocking free; after installation the
 radial M3 screws below retain it. The user reports both original 0.2

@@ -8,9 +8,9 @@ the caveat that interface checks do not establish physical fit, strength or
 safety.
 
 - Model configuration: [`src/forge/models/window_controller/config.py`](../../src/forge/models/window_controller/config.py)
-  — defaults are defined there. `uv run build window_controller` (or `-w` to
-  watch) opens the interactive viewer. To use a project variation, run
-  `uv run build window_controller projects/window-controller/shelf-42.5.yaml`
+  — defaults are defined there. `uv run forge build window_controller` exports printable parts (add `-w` to
+  watch and open the interactive viewer). To use a project variation, run
+  `uv run forge build window_controller projects/window-controller/shelf-42.5.yaml`
   or substitute `shelf-40.yaml`. YAML values override schema defaults; the
   firmware YAML is not a model configuration.
 - Firmware: [`window_controller.yaml`](window_controller.yaml) in this

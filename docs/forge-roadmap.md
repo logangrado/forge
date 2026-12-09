@@ -27,7 +27,7 @@ projects/
 - `src/forge/build.py` provides the live browser viewer, directory discovery and watch mode. It currently accepts a model directory but not a configuration file. Keep existing working model-directory use during migration.
 - `src/forge/models/cat_bowl_arm/`, `src/forge/enclosure/`, `src/forge/render.py` and the legacy `forge` rendering commands still use SolidPython/OpenSCAD. The enclosure has a YAML configuration and its own CLI; do not overlook it when retiring the old backend.
 - `projects/window-controller/` currently contains a README, images directory and ESPHome YAML, but no project model configuration. Existing generated STLs under `build/` are ignored and are not regression references.
-- Existing tests include `tests/window_controller_v2/`, `tests/models/`, `tests/enclosure/` and shared utility/tool tests. Four known window-controller ear-fillet tests fail independently of this roadmap; preserve and track them rather than deleting or disguising them.
+- Existing tests include `tests/models/window_controller/`, `tests/models/`, `tests/models/enclosure/` and shared utility/tool tests. Four known window-controller ear-fillet tests fail independently of this roadmap; preserve and track them rather than deleting or disguising them.
 - Do not silently break or remove a working command, configuration, model or test during migration. Retire legacy behavior only after its replacement is validated and the transition is documented.
 
 ## Proposed contracts to review

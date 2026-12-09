@@ -1,5 +1,7 @@
 # Window controller fit gauges
 
+> Historical v1 design: the commands and models below have been removed. See the [current project guide](../projects/window-controller/README.md).
+
 These are separate, 3 mm thick through-hole gauges, **not powered couplings**.
 A provisional positioning-only [motor mount](window-controller-motor-mount.md)
 is available; see the separate [coupling](window-controller-coupling.md).

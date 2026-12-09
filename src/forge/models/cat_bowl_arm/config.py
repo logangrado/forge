@@ -47,7 +47,7 @@ class Params(BaseModel):
     # Underside spacing nub (modeled here; print as a separate part)
     spacing_nub_h: float = 3.0
 
-    # Chamfer applied to arm edges via BOSL2 offset_sweep
+    # Chamfer applied to arm edges
     chamfer: float = 0.3
 
     @property

@@ -1,5 +1,7 @@
 # Unpowered restraint fitting prototype
 
+> Historical v1 design: the commands and models below have been removed. See the [current project guide](../projects/window-controller/README.md).
+
 **Hand-fit only: disconnect motor power and coupling. This is not a tested torque restraint; do not use under power.** Physical fit, strength, retention, printability and damage-free contact are unverified. Never press on glass, screen, glazing or moving parts. Stop if either foot pad cannot contact solid stationary sill below the screen.
 
 ## Assumptions

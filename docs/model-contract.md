@@ -12,8 +12,7 @@ legacy model directories with `PART_NAMES` and a tuple-returning `build()`.
 
 Project YAML files are mappings validated against the model's `Config`; omitted
 fields use schema defaults. Duplicate mapping keys are rejected at every level,
-including keys introduced by YAML merges. Use `uv run build MODEL [CONFIG]` for the existing
-viewer. For a new model,
+including keys introduced by YAML merges. For a new model,
 provide its configuration and print-oriented geometry, then specify assembly
 locations instead of baking placement into the printable shapes.
 
@@ -29,8 +28,7 @@ to overwrite an unrecognized manifest or untracked or modified STL files. Keep
 that manifest with the outputs for later rebuilds. Other files are left alone.
 Outputs and backups are staged before publication; if publication fails, Forge
 restores previous files by rename. Persistent filesystem errors can also prevent
-rollback, and a process or machine crash during publication is not atomic. The existing `uv run build` viewer and
-legacy commands remain available during migration.
+rollback, and a process or machine crash during publication is not atomic.
 
 ## Headless snapshots
 

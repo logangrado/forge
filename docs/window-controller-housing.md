@@ -1,5 +1,7 @@
 # Unpowered window-controller housing prototype
 
+> Historical v1 design: the commands and models below have been removed. See the [current project guide](../projects/window-controller/README.md).
+
 This is a dimensional fitting model, not a window installation or torque restraint. **Do not power the motor or couple it to the window.** Electronics mounts, cable exits, motor restraint, coupling and safety systems are deferred. No physical fit has been verified.
 
 ## Geometry and assembly

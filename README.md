@@ -1,6 +1,7 @@
 # Grado's 3d modeling library
 
-Current project: [window controller](projects/window-controller/README.md).
+Current project: [window controller](projects/window-controller/README.md). Other
+projects: [air exchanger](projects/air-exchanger/README.md) and [cat bowl arm](projects/cat-bowl-arm/README.md).
 
 ## Development setup
 
@@ -10,11 +11,11 @@ After cloning, install the git pre-commit hook to run ruff on staged files:
 make install-hooks
 ```
 
-## build123d pilot
+## Build and preview
 
 The `window_controller` pilot is a configurable window-controller housing and flat panel;
 edit `src/forge/models/window_controller/config.py` to change its dimensions.
-Existing OpenSCAD models and `forge` commands are unchanged.
+Models use build123d; the supported commands are `forge build` and `forge snapshot`.
 
 The nested config uses mm and degrees. Housing width and slope determine panel
 width and length; shared interface patterns determine mating hole centers. Motor
@@ -36,9 +37,9 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on macOS,
 then from the repository terminal (or an Emacs shell), run:
 
 ```sh
-uv run build window_controller            # short name
-uv run build src/forge/models/window_controller  # path to the part directory
-uv run build -w window_controller         # rebuild on Python source changes
+uv run forge build window_controller            # export printable parts
+uv run forge build src/forge/models/window_controller  # model directory
+uv run forge build window_controller -w         # live preview and export
 ```
 
 The part argument must be given explicitly: either the short name or an
@@ -47,13 +48,13 @@ optional), so shell path completion works as usual in zsh and Emacs vterm
 with no special setup. A bare name selects a matching directory in the current
 working directory first; otherwise it resolves under `src/forge/models`.
 A trailing slash makes it an explicit path in the current directory, even if
-it does not exist. Running the script directly also works, e.g.
-`uv run src/forge/build.py src/forge/models/window_controller`.
+it does not exist.
 
-Each command starts a local viewer and opens it in your default browser; keep
+A normal build exports STL files. Watch mode starts a local viewer; keep
 the command running while viewing, and press Ctrl-C to close the server. The
-viewer supports interactive rotation and zoom; no Emacs extension or STL
-export is required. Watch mode starts a fresh build after each change and
+viewer supports interactive rotation and zoom. Watch mode starts a fresh build after each change and
 keeps watching after build errors; it rebuilds after the browser reconnects.
-Python changes under `src/forge` and the selected part directory trigger a rebuild. This pilot does not
-port the other existing window parts.
+Python changes under `src/forge` and the selected part directory trigger a rebuild. See the [project guide](projects/window-controller/README.md) for configuration.
+
+For the enclosure example, run `uv run forge build enclosure projects/air-exchanger/config.yaml`.
+For headless images, run `uv run forge snapshot build/window_controller/default/foot.stl`.

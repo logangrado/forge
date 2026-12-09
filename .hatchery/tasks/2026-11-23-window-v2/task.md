@@ -31,6 +31,7 @@ See `docs/forge-roadmap.md` for work packages, acceptance criteria and decisions
 - Enclosure now has a build123d box/lid contract with neutral defaults and existing YAML compatibility; four unchanged legacy references match. Independent review passed after a documentation correction; 153 focused enclosure, config, layout and reference tests pass.
 - Stage 4 implements `forge build MODEL [CONFIG]` with named STL export, output aliases, safety checks and watch mode. Real WebSocket/source/config/reconnect tests and a Linux mid-publication rollback test pass; 16 focused CLI tests pass. Window geometry took 1.819 s and STL export 0.093 s.
 - Stage 5 adds agent-oriented headless `forge snapshot` for STL files and model assemblies with standard/arbitrary orthographic views. A software depth buffer uses existing NumPy/Pillow installations; real assembly and housing PNGs were inspected, and 11 snapshot tests pass. macOS testing and direct dependency declarations remain pending.
+- Stage 6 removes legacy commands, SolidPython and BOSL2, retaining config compatibility. Recovered reviewer findings by freezing 15 additional old-backend variant STLs and making reference generation produce separate review candidates. Ported model tests and project assets to the agreed directories; the four ear-fillet tests remain. 694 tests collect; focused enclosure/reference/config/CLI groups pass. Full suite and macOS remain unverified; direct-dependency approval remains pending.
 
 ## Summary
 

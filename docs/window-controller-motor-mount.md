@@ -1,5 +1,7 @@
 # Window motor positioning mount
 
+> Historical v1 design: the commands and models below have been removed. See the [current project guide](../projects/window-controller/README.md).
+
 This is a provisional PETG **unpowered positioning-only** stand, not a torque
 restraint or a safe powered installation. Keep motor power disconnected; do
 not connect a coupling or operate the window with this stand. Stability, fit,

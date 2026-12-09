@@ -4,9 +4,10 @@ from math import cos, pi, sin
 
 from build123d import Align, Box, Location, Part, Polygon, Pos, Rot, extrude, offset
 
-from forge.enclosure.layout import boss_support_rectangles, cutout_bounds, fastener_positions, resolved_mounts
 from forge.model import AssemblyInstance, Model, PrintablePart
 from forge.models.enclosure.config import Config
+
+from .layout import boss_support_rectangles, cutout_bounds, fastener_positions, resolved_mounts
 
 EPSILON = 0.01
 

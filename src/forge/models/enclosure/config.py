@@ -1,6 +1,6 @@
 from pydantic import Field
 
-from forge.enclosure.config import (
+from .schema import (
     ComponentConfig,
     EnclosureConfig,
     FloorConfig,
